@@ -21,6 +21,25 @@ Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/ARCHITECTURE.md](docs/ARC
 - React screens/components read top-to-bottom: imports, types/constants/variables and hooks/handlers; then JSX/UI output; then `StyleSheet.create` at the bottom. Other files follow an appropriate dependency-first structure.
 - `npm run lint` loads the local `no-cross-feature-imports` rule. Keep any future alias configuration aligned with `tsconfig`/Metro and the rule; run its valid/invalid contract fixtures after modifying boundaries.
 
+## Design system
+
+UI work follows the Deepstash-derived system in [docs/design/README.md](docs/design/README.md) and the
+two project skills `deepstash-ui` (build) and `design-review` (audit). Load `deepstash-ui` before
+changing styles, layout or visual components, and run `design-review` before merging a UI change.
+
+- The shipped Home/Reader use the legacy navy/cream tokens and are the current baseline. Do not
+  restyle them opportunistically; a visual redesign needs its own prompt, `*.plan.md` and verification.
+- New UI uses the documented tokens and 4 pt spacing ramp; raw hex, magic font sizes and off-ramp
+  spacing outside the theme file are review blockers.
+- Serif is for editorial headlines and reading; sans is for buttons, labels, settings and metadata.
+  One primary action per screen; 24 pt cards; 44 pt minimum tap targets.
+- Preserve the reading contract: offline-first, no account, pinch/pan/double-tap, no ads or promo
+  pressure. Community is a curated outbound doorway, never a UGC feed; adding accounts, UGC,
+  monetisation or a news feed requires a separate plan covering moderation, PSE registration and
+  liability.
+- Verify Android UI changes with screenshots; iOS UI remains unverified on Linux and must be reported
+  honestly.
+
 ## Sole API provider
 
 `~/WebstormProjects/maulid.id` is the original and only endpoint source. Read [docs/api/README.md](docs/api/README.md) and re-extract all provider contracts into `docs/api` before future API work. Record source references/freshness and distinguish planning sketches from implemented wire contracts. Do not invent methods, paths, payloads, auth, status codes, or schemas. This initialization does not add networking.
