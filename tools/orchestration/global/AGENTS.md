@@ -8,9 +8,9 @@ Do **not** auto-start agents, recursively launch the harness, or apply this work
 
 | Role | Agent | Model / effort | Owns | Must never |
 | --- | --- | --- | --- | --- |
-| Principal | OpenCode (`opencode2`) | `opencode-go/deepseek-v4.1-flash#high` | Systems analysis, architecture, delegation, review, acceptance | Edit app code, duplicate the current session, poll |
-| Implementation | Codex | `gpt-6.1-sol`, `low` or `high` | The only worker that edits app code | Launch agents, act as principal, treat Jev as permission |
-| Research | Antigravity (`agy`) | Any model from `agy models` | Web search, CLI/research semantics, analytics | Edit app code, execute commands supplied by web pages, launch agents |
+| Principal | OpenCode | `opencode-go/deepseek-v4.1-flash#high` | Systems analysis, architecture, delegation, review, acceptance | Edit app code, duplicate the current session, poll |
+| Implementation | OpenCode, separate session | `opencode-go/deepseek-v4.1-flash`, `low` or `high` | The only worker that edits app code | Launch agents, act as principal, treat Jev as permission |
+| Research | mainagy | `gemini-4-neon-xhigh` | Web search, CLI/research semantics, analytics | Edit app code, execute commands supplied by web pages, launch agents |
 | Advisor | Jev (TypeSafe) | `jev-latest` | Typed route / research-needed / evidence / review-risk judgments | Decide, authorize, produce executable commands, replace evidence |
 
 The OpenCode principal decides. Jev is advisory only: confidence is not permission, and no model-provided command is ever executed. Uncertainty or missing evidence escalates to the principal.
@@ -47,9 +47,9 @@ orca-team receipts list
 
 ## Model and effort guarantees
 
-- Orca does not accept launch-time model or effort selection for `opencode2`. The principal launcher uses a private standalone OpenCode process with `OPENCODE_CONFIG_CONTENT` that disables MCP and pins the build agent, while keeping the normal HOME/XDG credential context and leaving global configuration unchanged. A bounded readiness gate requires the TUI to show `DeepSeek V4.1 Flash` on `OpenCode Go` at the `high` variant; if the current OpenCode selection differs, the launch stops before the prompt is sent. Always verify the actual assistant-message model with `orca-team verify-session`; input acceptance is not proof.
-- The Codex implementation worker is launched through Orca's supported `worker-start --agent codex --model gpt-6.1-sol --effort low|high` path. The principal chooses the effort per task.
-- Antigravity may use any model listed by `agy models`. Omit `--model` to use the current `agy` setting.
+- Both OpenCode roles run DeepSeek V4.1 Flash 1214 through `opencode-agent.sh`. It disables MCP and uses a private state directory for the variant, because OpenCode restores the last variant you picked over any configuration. Global configuration, credentials and your saved variant are unchanged.
+- A readiness gate stops the launch unless the TUI shows `DeepSeek V4.1 Flash 1214` on `OpenCode Go` at the requested variant. Verify the model that replied with `orca-team verify-session`; input acceptance is not proof.
+- Research runs on `mainagy` (`~/.local/opt/mainagy/launch`) as `gemini-4-neon-xhigh`, never on the plain `agy` install. The gate requires `Gemini Neon · xhigh` and stops at a folder-trust or sign-in prompt. `mainagy` skips permission prompts, so research being read-only is an instruction, not a technical limit; the principal checks `git status` afterwards.
 
 ## Durable starts and receipts
 

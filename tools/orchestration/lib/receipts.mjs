@@ -211,14 +211,14 @@ export function markUncertain(receipt, message) {
 export function applyPrincipalVerification(receipt, verification) {
   if (!verification) return receipt;
   receipt.verification = verification;
-  if (verification.status === 'high') {
+  if (verification.status === 'verified') {
     receipt.status = 'started';
     receipt.lastError = null;
     return receipt;
   }
   if (verification.status === 'mismatch') {
     receipt.status = 'failed';
-    receipt.lastError = `Observed model does not match the expected principal variant: ${verification.reason}`;
+    receipt.lastError = `Observed model does not match the expected model and variant: ${verification.reason}`;
     return receipt;
   }
   if (receipt.status === 'started' || receipt.status === 'awaiting_verification') {

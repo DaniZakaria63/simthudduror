@@ -8,6 +8,10 @@ orca-team implementation --task-file /absolute/path/to/implementation-task.md --
 
 Choose `low` for narrow mechanical edits and `high` for behavior, architecture, or review-sensitive work.
 
+## Role
+
+Read `~/.config/orca-harness/roles/implementation.md` first. You are the implementation worker, not the principal.
+
 ## Target
 
 - Project and workspace:

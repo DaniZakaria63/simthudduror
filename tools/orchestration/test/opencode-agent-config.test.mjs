@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import {buildOpencodePrincipalConfig} from '../lib/opencode-principal-config.mjs';
+import {buildOpencodeAgentConfig, writeOpencodeModelState} from '../lib/opencode-agent-config.mjs';
 
 function envWithConfig(content) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-harness-opencode-config-'));
@@ -32,7 +32,7 @@ test('private principal config pins high and disables MCP without copying secret
       },
     }),
   );
-  const config = buildOpencodePrincipalConfig({env});
+  const config = buildOpencodeAgentConfig({env});
   assert.deepEqual(config.agents.build.model, {
     providerID: 'opencode-go',
     model: 'deepseek-v4.1-flash',
@@ -56,11 +56,11 @@ test('private principal config pins high and disables MCP without copying secret
 });
 
 test('missing or malformed global config still produces the high agent config', () => {
-  const missing = buildOpencodePrincipalConfig({env: envWithConfig(undefined).env});
+  const missing = buildOpencodeAgentConfig({env: envWithConfig(undefined).env});
   assert.equal(missing.mcp, undefined);
   assert.equal(missing.agents.build.model.variant, 'high');
 
-  const malformed = buildOpencodePrincipalConfig({env: envWithConfig('{not json').env});
+  const malformed = buildOpencodeAgentConfig({env: envWithConfig('{not json').env});
   assert.equal(malformed.mcp, undefined);
   assert.equal(malformed.default_agent, 'build');
 });
@@ -73,8 +73,28 @@ test('OPENCODE_CONFIG_DIR is honored when selecting the real global config', () 
     path.join(dir, 'opencode.json'),
     JSON.stringify({mcp: {servers: {tool: {type: 'remote', url: 'https://example.test/mcp'}}}}),
   );
-  const config = buildOpencodePrincipalConfig({
+  const config = buildOpencodeAgentConfig({
     env: {HOME: root, XDG_CONFIG_HOME: path.join(root, '.config'), OPENCODE_CONFIG_DIR: dir},
   });
   assert.equal(config.mcp.servers.tool.disabled, true);
+});
+
+test('MCP servers from opencode.jsonc are disabled too', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-harness-opencode-jsonc-'));
+  fs.writeFileSync(
+    path.join(root, 'opencode.jsonc'),
+    JSON.stringify({mcp: {servers: {tool: {type: 'remote', url: 'https://example.test/mcp'}}}}),
+  );
+  const config = buildOpencodeAgentConfig({env: {HOME: root, OPENCODE_CONFIG_DIR: root}, effort: 'low'});
+  assert.equal(config.mcp.servers.tool.disabled, true);
+  assert.equal(config.agents.build.model.variant, 'low');
+});
+
+test('the private state pins the variant that OpenCode restores on start', () => {
+  const stateHome = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-harness-opencode-state-'));
+  const file = writeOpencodeModelState({stateHome, effort: 'high'});
+  assert.equal(file, path.join(stateHome, 'opencode', 'model.json'));
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).variant, {
+    'opencode-go/deepseek-v4.1-flash': 'high',
+  });
 });

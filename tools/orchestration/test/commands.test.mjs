@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  DEEPSEEK,
   IMPLEMENTATION,
   PRINCIPAL,
+  agentConfig,
   assertLaunchGuard,
   buildSessionId,
   callerIdentity,
@@ -10,14 +12,13 @@ import {
   planImplementation,
   planPrincipal,
   planResearch,
-  principalConfigContent,
   resolveOrcaExecutable,
 } from '../lib/commands.mjs';
 
 test('principal plan launches a private OpenCode DeepSeek high terminal and sends the prompt', () => {
   const plan = planPrincipal({
     orcaPath: '/opt/orca',
-    wrapperPath: '/home/me/.config/orca-harness/bin/opencode-principal.sh',
+    wrapperPath: '/home/me/.config/orca-harness/bin/opencode-agent.sh',
     task: 'Do the task',
   });
   assert.equal(plan.steps.length, 4);
@@ -32,7 +33,7 @@ test('principal plan launches a private OpenCode DeepSeek high terminal and send
   assert.equal(create.includes('--agent'), false);
   assert.equal(create.includes('--command'), true);
   const terminalCommand = create[create.indexOf('--command') + 1];
-  assert.match(terminalCommand, /opencode-principal\.sh/);
+  assert.match(terminalCommand, /opencode-agent\.sh/);
   assert.match(terminalCommand, /--session ses_orcah/);
 
   assert.equal(plan.steps[1].argv.includes('{terminal}'), true);
@@ -49,44 +50,52 @@ test('principal plan launches a private OpenCode DeepSeek high terminal and send
   assert.match(plan.notes.join(' '), /verify the actual assistant-message model/i);
 });
 
-test('implementation plan uses Codex model and effort through worker-start', () => {
+const WRAPPER = '/home/me/.config/orca-harness/bin/opencode-agent.sh';
+
+test('implementation plan opens a DeepSeek terminal, gates it, then attaches the task', () => {
   const plan = planImplementation({
     orcaPath: '/opt/orca',
+    wrapperPath: WRAPPER,
     taskFile: '/tmp/task.md',
     title: 'Scoped change',
     effort: 'low',
   });
-  assert.equal(plan.steps.length, 1);
-  assert.equal(plan.steps[0].name, 'worker-start');
-  const argv = plan.steps[0].argv;
-  assert.equal(argv[argv.indexOf('--agent') + 1], 'codex');
-  assert.equal(argv[argv.indexOf('--model') + 1], 'gpt-6.1-sol');
-  assert.equal(argv[argv.indexOf('--effort') + 1], 'low');
-  assert.equal(argv.includes('--spec-file'), true);
-  assert.equal(argv.includes('--terminal'), false);
-  assert.equal(argv.includes('--full'), true);
-  assert.equal(plan.model, IMPLEMENTATION.model);
-  assert.equal(plan.effort, 'low');
-  assert.equal(plan.expectedModel, null);
-  assert.match(plan.notes.join(' '), /low for narrow mechanical edits/i);
+  assert.deepEqual(
+    plan.steps.map(step => step.name),
+    ['create-implementation-terminal', 'wait-tui-idle', 'check-opencode-ready', 'worker-start'],
+  );
+  assert.match(plan.terminalCommand, /--role implementation --effort low --session ses_orcah/);
+  assert.equal(plan.steps[2].variant, 'low');
+  const argv = plan.steps[3].argv;
+  assert.equal(argv[argv.indexOf('--terminal') + 1], '{terminal}');
+  assert.equal(argv[argv.indexOf('--spec-file') + 1], '/tmp/task.md');
+  for (const flag of ['--agent', '--model', '--effort']) assert.equal(argv.includes(flag), false);
+  assert.equal(plan.model, 'opencode-go/deepseek-v4.1-flash');
+  assert.equal(IMPLEMENTATION.model, DEEPSEEK.model);
+  assert.deepEqual(plan.expectedModel, {
+    providerID: 'opencode-go',
+    id: 'deepseek-v4.1-flash',
+    variant: 'low',
+  });
 });
 
 test('implementation defaults to high effort and rejects unsupported effort values', () => {
-  const plan = planImplementation({orcaPath: '/opt/orca', taskFile: '/tmp/task.md'});
+  const plan = planImplementation({orcaPath: '/opt/orca', wrapperPath: WRAPPER, taskFile: '/tmp/task.md'});
   assert.equal(plan.effort, 'high');
-  assert.equal(plan.steps[0].argv[plan.steps[0].argv.indexOf('--effort') + 1], 'high');
-  assert.throws(() => normalizeEffort('max'), /Unsupported Codex effort/);
+  assert.match(plan.terminalCommand, /--effort high/);
+  assert.throws(() => normalizeEffort('max'), /Unsupported implementation effort/);
 });
 
 test('an explicit retry uses the failed task identity and retry-of, not a fresh spec', () => {
   const plan = planImplementation({
     orcaPath: '/opt/orca',
+    wrapperPath: WRAPPER,
     taskFile: null,
     taskId: 'task_failed',
     retryOf: 'ctx_failed',
     effort: 'high',
   });
-  const argv = plan.steps[0].argv;
+  const argv = plan.steps[3].argv;
   assert.equal(argv[argv.indexOf('--task') + 1], 'task_failed');
   assert.equal(argv[argv.indexOf('--retry-of') + 1], 'ctx_failed');
   assert.equal(argv.includes('--spec-file'), false);
@@ -95,7 +104,7 @@ test('an explicit retry uses the failed task identity and retry-of, not a fresh 
 });
 
 test('principal config content pins the build agent to the high variant only', () => {
-  const config = JSON.parse(principalConfigContent());
+  const config = agentConfig();
   assert.equal(config.default_agent, 'build');
   assert.deepEqual(config.agents.build.model, {
     providerID: 'opencode-go',
@@ -105,17 +114,23 @@ test('principal config content pins the build agent to the high variant only', (
   assert.equal(Object.keys(config).sort().join(','), 'agents,default_agent');
 });
 
-test('research plan uses Antigravity and omits a model unless one is named', () => {
-  const plan = planResearch({orcaPath: '/opt/orca', taskFile: '/tmp/research.md'});
-  const argv = plan.steps[0].argv;
-  assert.equal(argv[argv.indexOf('--agent') + 1], 'antigravity');
-  assert.equal(argv.includes('--model'), false);
-  const named = planResearch({
-    orcaPath: '/opt/orca',
-    taskFile: '/tmp/research.md',
-    model: 'gemini-3.8-flash-high',
-  });
-  assert.equal(named.steps[0].argv[named.steps[0].argv.indexOf('--model') + 1], 'gemini-3.8-flash-high');
+test('research plan runs mainagy with Gemini Neon and never the plain agy agent', () => {
+  const input = {orcaPath: '/opt/orca', wrapperPath: '/h/mainagy-agent.sh', taskFile: '/tmp/research.md'};
+  const plan = planResearch(input);
+  assert.deepEqual(
+    plan.steps.map(step => step.name),
+    ['create-research-terminal', 'wait-tui-idle', 'check-mainagy-ready', 'worker-start-research'],
+  );
+  assert.equal(plan.terminalCommand, '/h/mainagy-agent.sh --model gemini-4-neon-xhigh');
+  assert.equal(plan.model, 'mainagy/gemini-4-neon-xhigh');
+  assert.equal(plan.steps[2].label, 'Gemini Neon · xhigh');
+  const argv = plan.steps[3].argv;
+  assert.equal(argv[argv.indexOf('--terminal') + 1], '{terminal}');
+  assert.equal(argv.includes('--agent'), false);
+
+  const named = planResearch({...input, model: 'gemini-4-neon-low'});
+  assert.match(named.terminalCommand, /--model gemini-4-neon-low/);
+  assert.equal(named.steps[2].label, null);
 });
 
 test('session ids are OpenCode-compatible and unique enough', () => {
@@ -172,7 +187,7 @@ test('caller identity ignores generic ORCA_OPENCODE_AGENT selection', () => {
   );
 });
 
-test('the OpenCode principal can dispatch Codex implementation and research', () => {
+test('the OpenCode principal can dispatch implementation and research', () => {
   const opencodePrincipal = {
     ORCA_OPENCODE_AGENT: 'opencode2',
     OPENCODE_SESSION_ID: 'ses_principal',
@@ -187,24 +202,15 @@ test('the OpenCode principal can dispatch Codex implementation and research', ()
   );
 });
 
-test('a Codex implementation session cannot dispatch a copy of itself', () => {
+test('an implementation session cannot dispatch a copy of itself', () => {
   assert.throws(
-    () => assertLaunchGuard('implementation', {AI_AGENT: 'codex'}),
-    /copy of the current worker/,
-  );
-  assert.throws(
-    () => assertLaunchGuard('implementation', {CODEX_THREAD_ID: 'thread-1'}),
-    /copy of the current worker/,
-  );
-  assert.throws(
-    () => assertLaunchGuard('implementation', {ORCA_HARNESS_ACTIVE_ROLE: 'implementation'}),
+    () => assertLaunchGuard('implementation', {OPENCODE: '1', ORCA_HARNESS_ACTIVE_ROLE: 'implementation'}),
     /copy of the current worker/,
   );
   assert.throws(
     () => assertLaunchGuard('research', {AI_AGENT: 'antigravity'}),
     /copy of the current worker/,
   );
-  assert.doesNotThrow(() => assertLaunchGuard('research', {AI_AGENT: 'codex'}));
   assert.doesNotThrow(() => assertLaunchGuard('principal', {}));
   assert.doesNotThrow(() => assertLaunchGuard('implementation', {ORCA_OPENCODE_AGENT: 'opencode2'}));
 });

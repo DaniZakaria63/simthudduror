@@ -52,14 +52,14 @@ test('plan principal is side-effect free and shows the private OpenCode wrapper'
   assert.equal(plan.role, 'principal');
   assert.equal(plan.model, 'opencode-go/deepseek-v4.1-flash');
   assert.equal(plan.effort, 'high');
-  assert.match(plan.steps[0].command, /opencode-principal\.sh/);
+  assert.match(plan.steps[0].command, /opencode-agent\.sh/);
   assert.match(plan.steps[0].command, /--session ses_orcah/);
   assert.match(plan.steps[2].command, /terminal read/);
   assert.match(plan.steps[3].command, /terminal send/);
   assert.equal(fs.existsSync(path.join(env.XDG_STATE_HOME, 'orca-harness')), false);
 });
 
-test('plan implementation is side-effect free and shows Codex model/effort', async () => {
+test('plan implementation is side-effect free and shows the DeepSeek model and effort', async () => {
   const {root, env} = tempEnv();
   const {value, output} = await capture(() =>
     main(
@@ -80,14 +80,13 @@ test('plan implementation is side-effect free and shows Codex model/effort', asy
   assert.equal(value, 0);
   const plan = JSON.parse(output);
   assert.equal(plan.role, 'implementation');
-  assert.equal(plan.model, 'gpt-6.1-sol');
+  assert.equal(plan.model, 'opencode-go/deepseek-v4.1-flash');
   assert.equal(plan.effort, 'low');
-  assert.equal(plan.steps.length, 1);
-  assert.match(plan.steps[0].command, /worker-start/);
-  assert.match(plan.steps[0].command, /--agent codex/);
-  assert.match(plan.steps[0].command, /--model gpt-6\.1-sol/);
+  assert.equal(plan.steps.length, 4);
+  assert.match(plan.steps[0].command, /opencode-agent\.sh/);
   assert.match(plan.steps[0].command, /--effort low/);
-  assert.match(plan.steps[0].command, /--spec-file \/tmp\/task\.md/);
+  assert.match(plan.steps[3].command, /worker-start --terminal/);
+  assert.match(plan.steps[3].command, /--spec-file \/tmp\/task\.md/);
 });
 
 test('boolean flags do not consume a following positional', async () => {
@@ -109,7 +108,7 @@ test('principal dry-run with an inline task writes no task or receipt', async ()
   );
   assert.equal(value, 0);
   const plan = JSON.parse(output);
-  assert.match(plan.steps[0].command, /opencode-principal\.sh/);
+  assert.match(plan.steps[0].command, /opencode-agent\.sh/);
   assert.match(plan.steps[3].command, /Task file: <inline-task>/);
   assert.equal(fs.existsSync(path.join(env.XDG_STATE_HOME, 'orca-harness')), false);
 });
@@ -124,7 +123,7 @@ test('implementation dry-run with an inline task writes no task or receipt', asy
   );
   assert.equal(value, 0);
   const plan = JSON.parse(output);
-  assert.match(plan.steps[0].command, /--spec-file '<inline-task>'/);
+  assert.match(plan.steps[3].command, /--spec-file '<inline-task>'/);
   assert.equal(fs.existsSync(path.join(env.XDG_STATE_HOME, 'orca-harness')), false);
 });
 
@@ -166,14 +165,14 @@ test('implementation retry dry-run uses the same failed task and retry-of', asyn
   const plan = JSON.parse(output);
   assert.equal(plan.taskId, 'task_failed');
   assert.equal(plan.retryOf, 'ctx_failed');
-  assert.match(plan.steps[0].command, /--task task_failed/);
-  assert.match(plan.steps[0].command, /--retry-of ctx_failed/);
+  assert.match(plan.steps[3].command, /--task task_failed/);
+  assert.match(plan.steps[3].command, /--retry-of ctx_failed/);
   assert.equal(fs.existsSync(path.join(env.XDG_STATE_HOME, 'orca-harness')), false);
 });
 
-test('implementation refuses to launch a copy of the current Codex worker', async () => {
+test('implementation refuses to launch a copy of the current worker', async () => {
   const {root, env} = tempEnv();
-  env.CODEX_THREAD_ID = 'thread-1';
+  env.ORCA_HARNESS_ACTIVE_ROLE = 'implementation';
   const {value} = await capture(() =>
     main(
       ['implementation', '--task', 'do it', '--json', '--orca', '/opt/orca'],
@@ -231,6 +230,6 @@ test('verify-session proves the expected principal variant from a temporary Open
   );
   assert.equal(value, 0);
   const result = JSON.parse(output);
-  assert.equal(result.status, 'high');
+  assert.equal(result.status, 'verified');
   assert.equal(result.observed[0].variant, 'high');
 });

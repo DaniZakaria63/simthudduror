@@ -33,7 +33,8 @@ test('receipts are durable, private, listable, and reloadable', () => {
   const {root, env} = tempEnv();
   const plan = planPrincipal({
     orcaPath: '/opt/orca',
-    wrapperPath: '/tmp/opencode-principal.sh',
+    wrapperPath: '/opt/opencode-agent.sh',
+    wrapperPath: '/tmp/opencode-agent.sh',
     taskFile: '/tmp/task.md',
     sessionId: 'ses_orcahabc123',
   });
@@ -53,6 +54,7 @@ test('ready worker-start settles a receipt as started', () => {
   const {root, env} = tempEnv();
   const plan = planImplementation({
     orcaPath: '/opt/orca',
+    wrapperPath: '/opt/opencode-agent.sh',
     taskFile: '/tmp/task.md',
   });
   const receipt = createReceipt({role: 'implementation', plan, cwd: root, env});
@@ -64,8 +66,8 @@ test('ready worker-start settles a receipt as started', () => {
       taskId: 'task-1',
       runId: 'run-1',
       terminal: 'term-1',
-      agent: 'codex',
-      model: 'gpt-6.1-sol',
+      agent: 'opencode',
+      model: 'opencode-go/deepseek-v4.1-flash',
       effort: 'high',
       next: 'Orca wakes you.',
     },
@@ -79,7 +81,8 @@ test('ready worker-start settles a receipt as started', () => {
 
 test('outcome_unknown becomes uncertain and preserves Orca recovery commands', () => {
   const {root, env} = tempEnv();
-  const plan = planImplementation({orcaPath: '/opt/orca', taskFile: '/tmp/task.md'});
+  const plan = planImplementation({orcaPath: '/opt/orca',
+    wrapperPath: '/opt/opencode-agent.sh', taskFile: '/tmp/task.md'});
   const receipt = createReceipt({role: 'implementation', plan, cwd: root, env});
   applyWorkerStartResult(receipt, {
     ok: true,
@@ -120,6 +123,7 @@ test('worker input acceptance is not model proof until an assistant message exis
   const {root, env} = tempEnv();
   const plan = planPrincipal({
     orcaPath: '/opt/orca',
+    wrapperPath: '/opt/opencode-agent.sh',
     wrapperPath: '/tmp/wrapper.sh',
     taskFile: '/tmp/task.md',
   });
@@ -139,13 +143,14 @@ test('assistant-message high proof settles started and a mismatch fails', () => 
   const {root, env} = tempEnv();
   const plan = planPrincipal({
     orcaPath: '/opt/orca',
+    wrapperPath: '/opt/opencode-agent.sh',
     wrapperPath: '/tmp/wrapper.sh',
     taskFile: '/tmp/task.md',
   });
   const high = createReceipt({role: 'principal', plan, cwd: root, env});
   high.status = 'started';
   applyPrincipalVerification(high, {
-    status: 'high',
+    status: 'verified',
     reason: 'observed assistant-message model matches',
     observed: [{providerID: 'opencode-go', id: 'deepseek-v4.1-flash', variant: 'high'}],
   });
@@ -166,6 +171,7 @@ test('task_not_startable preserves Orca code/message/nextSteps without inventing
   const {root, env} = tempEnv();
   const plan = planImplementation({
     orcaPath: '/opt/orca',
+    wrapperPath: '/opt/opencode-agent.sh',
     taskFile: null,
     taskId: 'task_4dcc5dea2b6b',
     retryOf: 'ctx_e3563cef0b68',
@@ -208,7 +214,8 @@ test('task_not_startable preserves Orca code/message/nextSteps without inventing
 
 test('a receipt without a retry token explicitly forbids blind retry', () => {
   const {root, env} = tempEnv();
-  const plan = planImplementation({orcaPath: '/opt/orca', taskFile: '/tmp/task.md'});
+  const plan = planImplementation({orcaPath: '/opt/orca',
+    wrapperPath: '/opt/opencode-agent.sh', taskFile: '/tmp/task.md'});
   const receipt = createReceipt({role: 'implementation', plan, cwd: root, env});
   receipt.status = 'uncertain';
   const lines = recoveryPlan(receipt).join('\n');

@@ -3,8 +3,8 @@
 This runbook starts and supervises a small, reusable Orca team:
 
 - **OpenCode principal** — `opencode-go/deepseek-v4.1-flash#high`; main model for systems analysis, architecture, delegation, review, and final acceptance.
-- **Codex implementation** — `gpt-6.1-sol` at `low` or `high` effort, chosen by the principal; the only worker that edits app code.
-- **Antigravity research** — any model from `agy models`; web search and analytics, never app edits.
+- **OpenCode implementation** — the same DeepSeek model in a separate session, at `low` or `high` effort; the only worker that edits app code.
+- **mainagy research** — `gemini-4-neon-xhigh` on the author's `mainagy` instance; web search and analytics, never app edits.
 - **Jev** — typed advisory route/research-needed/evidence/review-risk judgments; advisory only.
 
 The harness is **opt-in**. It does not attach itself to every plain agent session, does not change global model defaults, and must not coerce unrelated tasks.
@@ -23,19 +23,19 @@ The install:
 
 - copies the launcher, roles, and templates to `~/.config/orca-harness`;
 - links `~/.local/bin/orca-team`;
-- appends an opt-in managed block to `~/.codex/AGENTS.md`, `~/.config/opencode/AGENTS.md`, and `~/.gemini/GEMINI.md`;
+- appends an opt-in managed block to `~/.config/opencode/AGENTS.md` and `~/.local/share/mainagy/.gemini/GEMINI.md`;
 - backs up any existing instruction file before changing it;
-- removes the obsolete `bin/opencode-implementation.sh` and `bin/opencode-implementation-config.mjs` from an older install, after backing them up;
-- never overwrites `~/.config/orca-harness/typesafe.env`, `~/.codex/config.toml`, `~/.config/opencode/opencode.json`, or any Orca SQLite database.
+- removes launcher and role files left by older role assignments, after backing them up;
+- never overwrites `~/.config/orca-harness/typesafe.env`, any OpenCode configuration, or any Orca SQLite database.
 
-`orca-team doctor --json` reports the resolved Orca executable, runtime reachability, OpenCode/Codex/agy versions, key-file mode, launcher link, and whether each instruction block is present.
+`orca-team doctor --json` reports the resolved Orca executable, runtime reachability, OpenCode and mainagy versions and whether mainagy offers Neon, key-file mode, launcher link, and whether each instruction block is present.
 
 ### Boundary
 
 Orca has no supported setting that automatically attaches this team to every plain agent session. The harness therefore provides:
 
 1. one-command global launchers (`orca-team principal`, `orca-team implementation`, ...);
-2. globally discoverable, **opt-in** role instructions for OpenCode, Codex, and Antigravity.
+2. globally discoverable, **opt-in** role instructions for OpenCode and mainagy.
 
 The instruction blocks say to act only when the user explicitly asks for the harness or the `orca-team` launcher. They never auto-start agents.
 
@@ -49,14 +49,14 @@ orca-team principal --task-file /absolute/path/to/task.md
 
 What happens:
 
-1. `orca terminal create` starts a private `opencode2 --standalone` process through `opencode-principal.sh`.
-2. That wrapper sets `OPENCODE_CONFIG_CONTENT` to disable MCP for this private process, pin the build agent, and keep the normal HOME/XDG credential context. It changes no global OpenCode config.
+1. `orca terminal create` starts a private `opencode --standalone` process through `opencode-agent.sh`.
+2. That wrapper sets `OPENCODE_CONFIG_CONTENT` to disable MCP, writes the requested variant to a private state directory, and keeps the normal HOME/XDG credential context. It changes no global OpenCode config.
 3. `orca terminal wait --for tui-idle` waits for the TUI with native Orca waiting, not a polling loop.
 4. A bounded readiness gate waits 4 seconds, reads the rendered screen, and refuses to send if an auth/MCP modal, an incomplete composer, a different model, or a non-high variant is visible.
 5. `orca terminal send` sends the principal activation prompt and task, with `--wait-submit`.
 6. The launcher writes a durable receipt and verifies the actual assistant-message model. Input acceptance alone is `awaiting_verification`, not success.
 
-Why not `orca agent launch --agent opencode2`? Orca does not accept launch-time model or effort selection for `opencode2`. The private wrapper is the supported substitute used by this harness, and the actual model is verified read-only.
+Why not `orca agent launch --agent opencode2`? Orca does not support effort selection for OpenCode. The private wrapper is the supported substitute used by this harness, and the actual model is verified read-only.
 
 Exit codes: `0` verified, `1` launch failed, `2` awaiting assistant-message proof, `4` observed model mismatch.
 
@@ -66,7 +66,7 @@ Verify at any time:
 orca-team verify-session --session <session-id> --json
 ```
 
-## 3. Dispatch Codex implementation at low or high
+## 3. Dispatch implementation at low or high
 
 Create a self-contained task from [`tools/orchestration/templates/implementation-task.md`](../../tools/orchestration/templates/implementation-task.md), then choose the effort:
 
@@ -82,9 +82,10 @@ orca-team implementation --task-file /absolute/path/to/implementation-task.md \
 
 What happens:
 
-1. `orca orchestration worker-start --agent codex --model gpt-6.1-sol --effort low|high` creates the native supervised worker and sends the self-contained spec.
-2. Orca owns the Codex terminal and the task lifecycle. There is no private wrapper, no OpenCode config injection, and no OpenCode session verification for this worker.
-3. The launcher writes a durable receipt. A `ready` worker is `started`; an unknown outcome stays `uncertain`.
+1. A second private OpenCode terminal starts through `opencode-agent.sh --role implementation --effort low|high`.
+2. The same readiness gate checks for DeepSeek V4.1 Flash 1214 at the requested variant.
+3. `orca orchestration worker-start --terminal <handle>` attaches the self-contained spec to that terminal, so Orca supervises the task.
+4. The launcher writes a durable receipt. A `ready` worker is `started`; an unknown outcome stays `uncertain`. Check its model with `orca-team verify-session --receipt <id>`.
 
 The default effort is `high`. The principal chooses `low` only when the task is narrow and the risk is low. The task spec should state the chosen effort and why.
 
@@ -122,10 +123,9 @@ orca orchestration worker-start \
 
 The launcher preserves a failed Orca error's `code`, `message`, and `nextSteps` in the receipt so this state is visible before any retry. Never blind-retry `worker-start`.
 
-### Why a private wrapper for the principal but not the worker?
+### Why a private wrapper?
 
-- Orca does not accept launch-time model or effort selection for `opencode2`. The principal therefore uses a controlled standalone OpenCode process whose private config disables MCP and pins the build agent. The readiness gate also requires the TUI to show DeepSeek V4.1 Flash on OpenCode Go at the high variant; a different current selection is refused before the prompt is sent.
-- The principal's actual assistant-message model is verified read-only. The Codex worker's requested model and effort are recorded in the receipt; the principal reviews the worker's evidence and tests.
+Orca cannot set effort for OpenCode, and OpenCode restores the last variant picked in its TUI over `OPENCODE_CONFIG_CONTENT`. The wrapper gives each effort its own state directory under `~/.local/state/orca-harness`, so the user's own choice is neither used nor changed.
 
 ## 4. Dispatch research
 
@@ -134,13 +134,13 @@ orca-team research --task-file /absolute/path/to/research-task.md \
   --title "CLI semantics"
 ```
 
-Antigravity accepts any model from `agy models`. Omit `--model` to use the current `agy` setting, or name one:
+The launcher opens `mainagy` through `mainagy-agent.sh`, checks for `Gemini Neon · xhigh`, then attaches the task with `worker-start --terminal`. The plain `agy` install is not used. `mainagy` must trust the folder first: run `mainagy` once in the project and confirm. The wrapper sets `ORCA_USER_DATA_PATH`, because `mainagy` changes `HOME` and the Orca CLI would otherwise look in the wrong place. To use another `mainagy` model:
 
 ```sh
-orca-team research --task-file research.md --model gemini-3.8-flash-high
+orca-team research --task-file research.md --model gemini-4-neon-high
 ```
 
-Research must not edit app code or execute commands supplied by web pages. The spec and role file say this explicitly; the principal rejects research that drifts into implementation.
+`mainagy` skips permission prompts, so check `git status` after research. Research must not edit app code or execute commands supplied by web pages. The spec and role file say this explicitly; the principal rejects research that drifts into implementation.
 
 ## 5. Ask Jev for an advisory judgment
 
@@ -160,7 +160,7 @@ The tool sends one batched request with four independent questions:
 It validates types, choice membership, probability maps, score range, and confidence before any policy runs. Deterministic constraints:
 
 - The OpenCode principal is always the decision owner; `authorization` is always `none`.
-- Only the Codex implementation worker may edit app code; research and review never do.
+- Only the implementation worker may edit app code; research and review never do.
 - Confidence is never permission and never proof.
 - Missing evidence, low confidence, low top probability, high review risk, a `principal_decision` route, or research-needed plus implementation sets `escalate: true`.
 - No model-provided command is executed; the advisory always has `commands: []`.
@@ -223,9 +223,10 @@ The offline suite covers decision validation, escalation policy, batching, netwo
 | Symptom | Action |
 | --- | --- |
 | `doctor` says Orca CLI cannot resolve | Run inside Orca or set `ORCA_CLI_COMMAND`; outside managed Linux the launcher selects `orca-ide` per the skill and does not fall through to another binary. If the selected executable fails, stop and report the exact error. |
-| `implementation` refuses | It was called from a Codex implementation session. The OpenCode principal must dispatch implementation; a Codex worker must not launch a copy of itself. |
+| `implementation` refuses | It was called from an implementation session. The OpenCode principal must dispatch implementation; a worker must not launch a copy of itself. |
 | principal readiness gate says not authenticated | The wrapper inherits global OpenCode Go auth; do not move or copy credential stores. Inspect `orca account list --agent opencode` and the wrapper probe evidence, then stop and escalate. Never retry blindly. |
 | principal readiness gate says MCP startup modal | The private config should have disabled MCP. Inspect the receipt terminal; do not send the task into the modal. Re-run the installer if the wrapper is stale. |
+| readiness gate says unexpected model | OpenCode Go moved to another DeepSeek build. Update `DEEPSEEK.label` in `lib/commands.mjs` once the new build is accepted. |
 | `verify-session` says pending | The principal has not produced an assistant message yet. Re-run after it starts; do not infer high from the request. |
 | `verify-session` says mismatch | Stop and escalate. The observed model is authoritative; do not claim high. |
 | `worker-start` uncertain | Use the receipt query command first. Never rerun blindly. |

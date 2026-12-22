@@ -2,52 +2,52 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomId, shellQuotePosix} from './util.mjs';
-import {harnessBinDir} from './paths.mjs';
+import {harnessBinDir, homeDir} from './paths.mjs';
+
+export const DEEPSEEK = Object.freeze({
+  providerID: 'opencode-go',
+  model: 'deepseek-v4.1-flash',
+  label: 'DeepSeek V4.1 Flash 1214',
+});
 
 export const PRINCIPAL = Object.freeze({
   orcaAgent: 'opencode2',
-  providerID: 'opencode-go',
-  model: 'deepseek-v4.1-flash',
+  providerID: DEEPSEEK.providerID,
+  model: DEEPSEEK.model,
   variant: 'high',
 });
 
 export const IMPLEMENTATION = Object.freeze({
-  orcaAgent: 'codex',
-  model: 'gpt-6.1-sol',
+  orcaAgent: 'opencode2',
+  providerID: DEEPSEEK.providerID,
+  model: DEEPSEEK.model,
   defaultEffort: 'high',
   efforts: Object.freeze(['low', 'high']),
 });
 
 export const RESEARCH = Object.freeze({
-  orcaAgent: 'antigravity',
-  defaultModel: null,
+  instance: 'mainagy',
+  model: 'gemini-4-neon-xhigh',
+  label: 'Gemini Neon · xhigh',
 });
 
 export function buildSessionId() {
   return `ses_orcah${randomId()}`.replaceAll('-', '');
 }
 
-export function expectedPrincipalModel() {
-  return {
-    providerID: PRINCIPAL.providerID,
-    id: PRINCIPAL.model,
-    variant: PRINCIPAL.variant,
-  };
+export function expectedModel(variant = PRINCIPAL.variant) {
+  return {providerID: DEEPSEEK.providerID, id: DEEPSEEK.model, variant};
 }
 
-export function principalConfigContent() {
-  return JSON.stringify({
+export function agentConfig(variant = PRINCIPAL.variant) {
+  return {
     default_agent: 'build',
     agents: {
       build: {
-        model: {
-          providerID: PRINCIPAL.providerID,
-          model: PRINCIPAL.model,
-          variant: PRINCIPAL.variant,
-        },
+        model: {providerID: DEEPSEEK.providerID, model: DEEPSEEK.model, variant},
       },
     },
-  });
+  };
 }
 
 /**
@@ -65,15 +65,19 @@ export function resolveOrcaExecutable({env = process.env, explicit = null} = {})
   return {path: 'orca', source: 'orca'};
 }
 
-export function resolveOpencodePrincipalWrapper({env = process.env, explicit = null, sourceRoot = null} = {}) {
+export function resolveMainagyLauncher(env = process.env) {
+  return env.ORCA_HARNESS_MAINAGY || path.join(homeDir(env), '.local', 'opt', 'mainagy', 'launch');
+}
+
+export function resolveWrapper(name, {env = process.env, explicit = null, sourceRoot = null} = {}) {
   if (explicit) return explicit;
-  const installed = path.join(harnessBinDir(env), 'opencode-principal.sh');
+  const installed = path.join(harnessBinDir(env), name);
   if (fs.existsSync(installed)) return installed;
   if (sourceRoot) {
-    const tracked = path.join(sourceRoot, 'bin', 'opencode-principal.sh');
+    const tracked = path.join(sourceRoot, 'bin', name);
     if (fs.existsSync(tracked)) return tracked;
   }
-  const sibling = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'opencode-principal.sh');
+  const sibling = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', name);
   return path.resolve(sibling);
 }
 
@@ -119,9 +123,8 @@ export function agentEnvironment(env = process.env) {
 
 /**
  * Prevent automatic recursion or launching a copy of the calling worker.
- * The OpenCode principal may dispatch Codex implementation and Antigravity
- * research; a Codex implementation worker may not dispatch another Codex
- * implementation, and Antigravity research may not dispatch a copy of itself.
+ * The OpenCode principal may dispatch implementation and Antigravity research;
+ * an implementation worker may not dispatch another implementation, and mainagy research may not dispatch a copy of itself.
  */
 export function assertLaunchGuard(role, env = process.env) {
   const agents = agentEnvironment(env);
@@ -132,9 +135,9 @@ export function assertLaunchGuard(role, env = process.env) {
       'Refusing to start a principal from an existing agent session. Run `orca-team principal` from a plain shell (not inside OpenCode, Codex, or Antigravity) so the current session is not duplicated.',
     );
   }
-  if (role === 'implementation' && (agents.codex || harnessRole === 'implementation')) {
+  if (role === 'implementation' && harnessRole === 'implementation') {
     throw new Error(
-      'Refusing to start a Codex implementation worker from a Codex implementation session; this would launch a copy of the current worker. The OpenCode principal must dispatch implementation.',
+      'Refusing to start an implementation worker from an implementation session; this would launch a copy of the current worker. The OpenCode principal must dispatch implementation.',
     );
   }
   if (role === 'research' && (agents.antigravity || harnessRole === 'research')) {
@@ -148,7 +151,7 @@ export function normalizeEffort(value = IMPLEMENTATION.defaultEffort) {
   const effort = String(value ?? IMPLEMENTATION.defaultEffort).toLowerCase();
   if (!IMPLEMENTATION.efforts.includes(effort)) {
     throw new Error(
-      `Unsupported Codex effort "${value}". Use one of: ${IMPLEMENTATION.efforts.join(', ')}.`,
+      `Unsupported implementation effort "${value}". Use one of: ${IMPLEMENTATION.efforts.join(', ')}.`,
     );
   }
   return effort;
@@ -161,24 +164,83 @@ export function roleActivationPrompt(role) {
       'You are the OpenCode principal for the opt-in Orca team harness in this workspace.',
       `Read ${shared} and ~/.config/orca-harness/roles/opencode.md before proceeding.`,
       'You are the main model and own systems analysis, architecture, delegation, review, and final acceptance.',
-      'Do not edit app code: dispatch scoped implementation to the Codex worker with orca-team implementation --effort low|high.',
+      'Do not edit app code: dispatch scoped implementation to the implementation worker with orca-team implementation --effort low|high.',
       'Do not start another principal or another copy of this session. Use native Orca mailbox supervision and worker_done; do not poll.',
     ].join(' ');
   }
   if (role === 'implementation') {
     return [
-      'You are the sole Codex implementation worker for this task.',
-      `Read ${shared} and ~/.config/orca-harness/roles/codex.md before proceeding.`,
+      'You are the sole OpenCode implementation worker for this task.',
+      `Read ${shared} and ~/.config/orca-harness/roles/implementation.md before proceeding.`,
       'Edit only the scoped app files named by the task, run the required checks, and report with worker_done.',
       'Do not launch agents, do not act as principal, and do not treat Jev confidence as permission.',
     ].join(' ');
   }
   return [
-    'You are the Antigravity research worker for this task.',
-    `Read ${shared} and ~/.config/orca-harness/roles/antigravity.md before proceeding.`,
+    'You are the mainagy research worker for this task.',
+    `Read ${shared} and ~/.config/orca-harness/roles/research.md before proceeding.`,
     'Research, web search, and analytics only. Do not edit app code and do not launch agents.',
     'Report sourced findings to the OpenCode principal with worker_done; escalate uncertainty instead of guessing.',
   ].join(' ');
+}
+
+function opencodeTerminal({wrapperPath, role, effort, sessionId, ...rest}) {
+  return agentTerminal({
+    ...rest,
+    role,
+    command: [wrapperPath, '--role', role, '--effort', effort, '--session', sessionId],
+    ready: {name: 'check-opencode-ready', readyCheck: 'opencode', variant: effort},
+  });
+}
+
+function agentTerminal({orcaPath, role, command, ready, worktree, title, focus = false, timeoutMs}) {
+  const terminalCommand = command.map(shellQuotePosix).join(' ');
+  const terminal = ['--terminal', '{terminal}'];
+  return {
+    terminalCommand,
+    steps: [
+      {
+        name: `create-${role}-terminal`,
+        argv: [
+          orcaPath,
+          'terminal',
+          'create',
+          '--worktree',
+          worktree,
+          '--title',
+          title,
+          '--command',
+          terminalCommand,
+          ...(focus ? ['--focus'] : []),
+          '--json',
+        ],
+        expect: 'json',
+      },
+      {
+        name: 'wait-tui-idle',
+        argv: [
+          orcaPath,
+          'terminal',
+          'wait',
+          ...terminal,
+          '--for',
+          'tui-idle',
+          '--timeout-ms',
+          String(timeoutMs),
+          '--json',
+        ],
+        expect: 'json',
+        uses: 'terminal',
+      },
+      {
+        ...ready,
+        argv: [orcaPath, 'terminal', 'read', ...terminal, '--screen', '--json'],
+        expect: 'json',
+        uses: 'terminal',
+        delayMs: 4000,
+      },
+    ],
+  };
 }
 
 export function planPrincipal({
@@ -199,41 +261,17 @@ export function planPrincipal({
   if (taskFile) parts.push(`Task file: ${taskFile}`);
   else if (task) parts.push(`Task:\n${task}`);
   const finalPrompt = prompt || parts.join('\n\n');
-  const terminalCommand = [wrapperPath, '--session', sessionId].map(shellQuotePosix).join(' ');
-  const createArgv = [
+  const {terminalCommand, steps} = opencodeTerminal({
     orcaPath,
-    'terminal',
-    'create',
-    '--worktree',
+    wrapperPath,
+    role: 'principal',
+    effort: PRINCIPAL.variant,
+    sessionId,
     worktree,
-    '--title',
     title,
-    '--command',
-    terminalCommand,
-    ...(focus ? ['--focus'] : []),
-    '--json',
-  ];
-  const waitArgv = [
-    orcaPath,
-    'terminal',
-    'wait',
-    '--terminal',
-    '{terminal}',
-    '--for',
-    'tui-idle',
-    '--timeout-ms',
-    String(timeoutMs),
-    '--json',
-  ];
-  const readyArgv = [
-    orcaPath,
-    'terminal',
-    'read',
-    '--terminal',
-    '{terminal}',
-    '--screen',
-    '--json',
-  ];
+    focus,
+    timeoutMs,
+  });
   const sendArgv = [
     orcaPath,
     'terminal',
@@ -251,29 +289,20 @@ export function planPrincipal({
     role: 'principal',
     receiptRole: 'principal',
     steps: [
-      {name: 'create-principal-terminal', argv: createArgv, expect: 'json'},
-      {name: 'wait-tui-idle', argv: waitArgv, expect: 'json', uses: 'terminal'},
-      {
-        name: 'check-opencode-ready',
-        argv: readyArgv,
-        expect: 'json',
-        uses: 'terminal',
-        delayMs: 4000,
-        readyCheck: 'opencode',
-      },
+      ...steps,
       {name: 'send-principal-prompt', argv: sendArgv, expect: 'json', uses: 'terminal'},
     ],
     sessionId,
-    expectedModel: expectedPrincipalModel(),
+    expectedModel: expectedModel(PRINCIPAL.variant),
     model: `${PRINCIPAL.providerID}/${PRINCIPAL.model}`,
     effort: PRINCIPAL.variant,
     worktree,
     title,
     terminalCommand,
     notes: [
-      'Orca does not accept launch-time --model or --effort for opencode2.',
-      'The private wrapper sets OPENCODE_CONFIG_CONTENT to disable MCP for this process and pin the build agent model without changing global configuration.',
-      'The readiness gate requires the TUI to show DeepSeek V4.1 Flash on OpenCode Go at the high variant before the prompt is sent.',
+      'Orca does not support effort selection for OpenCode, so a private wrapper sets the model and variant.',
+      'The wrapper disables MCP and uses its own state directory; the global OpenCode configuration and saved variant are unchanged.',
+      `The readiness gate requires the TUI to show ${DEEPSEEK.label} on OpenCode Go at the high variant before the prompt is sent.`,
       'After the prompt is accepted, verify the actual assistant-message model with: orca-team verify-session --session <id>.',
       'Input acceptance is not model proof; a pending assistant message stays awaiting_verification.',
     ],
@@ -282,15 +311,28 @@ export function planPrincipal({
 
 export function planImplementation({
   orcaPath,
+  wrapperPath,
   taskFile,
   taskId = null,
   retryOf = null,
+  sessionId = buildSessionId(),
   worktree = 'current',
   title = 'Implementation',
   effort = IMPLEMENTATION.defaultEffort,
   runId = null,
+  timeoutMs = 90_000,
 }) {
   const selectedEffort = normalizeEffort(effort);
+  const {terminalCommand, steps} = opencodeTerminal({
+    orcaPath,
+    wrapperPath,
+    role: 'implementation',
+    effort: selectedEffort,
+    sessionId,
+    worktree,
+    title,
+    timeoutMs,
+  });
   const taskArgs = retryOf
     ? ['--task', taskId, '--retry-of', retryOf]
     : ['--spec-file', taskFile];
@@ -298,17 +340,11 @@ export function planImplementation({
     orcaPath,
     'orchestration',
     'worker-start',
-    '--agent',
-    IMPLEMENTATION.orcaAgent,
-    '--worktree',
-    worktree,
+    '--terminal',
+    '{terminal}',
     ...taskArgs,
     '--task-title',
     title,
-    '--model',
-    IMPLEMENTATION.model,
-    '--effort',
-    selectedEffort,
     ...(runId ? ['--run', runId] : []),
     '--full',
     '--json',
@@ -316,18 +352,21 @@ export function planImplementation({
   return {
     role: 'implementation',
     receiptRole: 'implementation',
-    steps: [{name: 'worker-start', argv, expect: 'json'}],
-    model: IMPLEMENTATION.model,
+    steps: [...steps, {name: 'worker-start', argv, expect: 'json', uses: 'terminal'}],
+    sessionId,
+    model: `${IMPLEMENTATION.providerID}/${IMPLEMENTATION.model}`,
     effort: selectedEffort,
-    expectedModel: null,
+    expectedModel: expectedModel(selectedEffort),
     worktree,
     title,
+    terminalCommand,
     retryOf,
     taskId,
     notes: [
-      'Codex supports launch-time --model and --effort through orca orchestration worker-start.',
+      'The worker is a separate OpenCode DeepSeek session, so the principal reviews work it did not write.',
       `Use low for narrow mechanical edits and high for behavior, architecture, or review-sensitive work (default ${IMPLEMENTATION.defaultEffort}).`,
-      'The OpenCode principal owns review and acceptance; the Codex worker edits only the scoped files.',
+      'The readiness gate checks the model and variant before Orca attaches the task to the terminal.',
+      'After the worker replies, verify its model with: orca-team verify-session --receipt <receipt-id>.',
       'No worker-start retry is automatic; --retry-of is only used for an explicit retry of an already-settled failed task.',
     ],
   };
@@ -335,25 +374,38 @@ export function planImplementation({
 
 export function planResearch({
   orcaPath,
+  wrapperPath,
   taskFile,
   worktree = 'current',
   title = 'Research',
   model = null,
   runId = null,
+  timeoutMs = 90_000,
 }) {
+  const selectedModel = model ?? RESEARCH.model;
+  const {terminalCommand, steps} = agentTerminal({
+    orcaPath,
+    role: 'research',
+    command: [wrapperPath, '--model', selectedModel],
+    ready: {
+      name: 'check-mainagy-ready',
+      readyCheck: 'mainagy',
+      label: selectedModel === RESEARCH.model ? RESEARCH.label : null,
+    },
+    worktree,
+    title,
+    timeoutMs,
+  });
   const argv = [
     orcaPath,
     'orchestration',
     'worker-start',
-    '--agent',
-    RESEARCH.orcaAgent,
-    '--worktree',
-    worktree,
+    '--terminal',
+    '{terminal}',
     '--spec-file',
     taskFile,
     '--task-title',
     title,
-    ...(model ? ['--model', model] : []),
     ...(runId ? ['--run', runId] : []),
     '--full',
     '--json',
@@ -361,12 +413,14 @@ export function planResearch({
   return {
     role: 'research',
     receiptRole: 'research',
-    steps: [{name: 'worker-start-research', argv, expect: 'json'}],
-    model: model ?? 'antigravity-default',
+    steps: [...steps, {name: 'worker-start-research', argv, expect: 'json', uses: 'terminal'}],
+    model: `${RESEARCH.instance}/${selectedModel}`,
     worktree,
     title,
+    terminalCommand,
     notes: [
-      'Antigravity accepts any model from `agy models`; omit --model to use the agy setting.',
+      'Research runs on the mainagy instance, never on the plain agy install.',
+      'The mainagy launcher skips permission prompts, so the read-only research scope is an instruction, not a technical limit. Check git status after research.',
       'The task spec must say research never edits app code. Prefer a read-only scope and sourced findings.',
       'Research reports evidence to the OpenCode principal, never directly to implementation.',
     ],

@@ -55,7 +55,7 @@ test('read-only verification proves high from actual assistant message metadata'
     ],
   });
   const result = verifySessionModel({sessionId: 'ses_test', expected: EXPECTED, dbPath});
-  assert.equal(result.status, 'high');
+  assert.equal(result.status, 'verified');
   assert.deepEqual(result.observed[0], HIGH);
   assert.equal(fs.existsSync(dbPath), true);
 });
@@ -97,7 +97,7 @@ test('user-message model metadata is ignored', () => {
     ],
   });
   const high = verifySessionModel({sessionId: 'ses_test', expected: EXPECTED, dbPath: mixed});
-  assert.equal(high.status, 'high');
+  assert.equal(high.status, 'verified');
   assert.deepEqual(high.observed, [HIGH]);
 });
 

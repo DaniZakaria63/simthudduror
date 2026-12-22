@@ -11,7 +11,7 @@ export const ADVISORY_QUESTIONS = Object.freeze({
       'Which kind of next step should the OpenCode principal consider for this task? Choose exactly one.',
     criteria: {
       implementation:
-        'A single Codex implementation worker should make a scoped change in the app repository. Only that worker may edit app code.',
+        'A single OpenCode implementation worker should make a scoped change in the app repository. Only that worker may edit app code.',
       research:
         'External documentation, web research, or CLI behavior must be gathered first. Research never edits app code.',
       review:
@@ -70,13 +70,13 @@ export const EXAMPLE_STATE = Object.freeze({
     'The implementation worker will provide commands, offline tests, a live Jev smoke result, and model/effort session evidence.',
   constraints: [
     'The OpenCode principal decides architecture, delegation, review, and acceptance.',
-    'Only the Codex implementation worker edits app code.',
+    'Only the implementation worker edits app code.',
     'Research never edits app code and reports evidence to the OpenCode principal.',
     'Jev is advisory; confidence is not permission and its output is never executed as commands.',
     'Use native Orca mailbox supervision; no polling scheduler.',
   ],
   uncertainties: [
-    'Orca does not accept launch-time model or effort selection for opencode2, so the principal launch uses a controlled OpenCode config wrapper and verifies the created session.',
+    'Orca does not support effort selection for OpenCode, so each OpenCode launch uses a controlled OpenCode config wrapper and verifies the created session.',
     'The harness is explicitly opt-in and must not coerce unrelated tasks.',
   ],
 });

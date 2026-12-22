@@ -13,14 +13,16 @@ import {
 import {
   IMPLEMENTATION,
   PRINCIPAL,
+  RESEARCH,
   assertLaunchGuard,
   buildSessionId,
   normalizeEffort,
   planImplementation,
   planPrincipal,
   planResearch,
-  resolveOpencodePrincipalWrapper,
+  resolveMainagyLauncher,
   resolveOrcaExecutable,
+  resolveWrapper,
   roleActivationPrompt,
 } from './commands.mjs';
 import {installGlobal, INSTRUCTION_TARGETS} from './install-global.mjs';
@@ -41,7 +43,7 @@ import {ensurePrivateDir, formatArgv, writeFileAtomic} from './util.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SOURCE_ROOT = path.resolve(HERE, '..');
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const localRequire = createRequire(import.meta.url);
 
 const BOOLEAN_FLAGS = new Set([
@@ -149,20 +151,20 @@ Usage:
   orca-team <command> [options]
 
 Commands:
-  doctor                         Check Orca, OpenCode, Codex, Antigravity, Jev key, and global install
+  doctor                         Check Orca, OpenCode, mainagy and its Neon model, Jev key, and global install
   install [--dry-run]            Install the opt-in harness globally (roles, launcher, instruction blocks)
   plan <role>                    Print exact commands without launching anything
   principal                      Start the OpenCode DeepSeek principal (run from a plain shell)
-  implementation --task-file <f> Dispatch the sole Codex gpt-6.1-sol worker at low or high effort
-  research --task-file <f>       Dispatch an Antigravity research worker
+  implementation --task-file <f> Dispatch the sole OpenCode DeepSeek worker at low or high effort
+  research --task-file <f>       Dispatch a research worker on mainagy with Gemini Neon
   jev [--example|--state-file]   Ask Jev for a typed, advisory-only orchestration judgment
-  verify-session --session <id>  Read-only proof of the model variant in an OpenCode principal session
+  verify-session --session <id>  Read-only proof of the model an OpenCode session used (or --receipt <id>)
   receipts list|show|resume      Inspect durable launch receipts and recovery commands
 
 Common flags:
   --json                         Machine-readable output
   --worktree <selector>          Orca worktree selector (default: current)
-  --effort <low|high>            Codex implementation effort (default: high)
+  --effort <low|high>            Implementation effort (default: high)
   --dry-run                      Build and print the plan, execute nothing
   --help                         Show this help
 
@@ -182,9 +184,15 @@ function cmdDoctor({env, cwd, flags}) {
   const orca = tryResolveOrca(env, flags);
   const status = orca.path ? runCommand([orca.path, 'status', '--json'], {cwd, env, timeoutMs: 15_000}) : null;
   const statusPayload = status?.unwrapped ?? status?.payload ?? null;
-  const opencode = runCommand(['opencode2', '--version'], {cwd, env, timeoutMs: 10_000});
-  const codex = runCommand(['codex', '--version'], {cwd, env, timeoutMs: 10_000});
-  const agy = runCommand(['agy', '--version'], {cwd, env, timeoutMs: 10_000});
+  const opencode2 = runCommand(['opencode2', '--version'], {cwd, env, timeoutMs: 10_000});
+  const opencode = opencode2.ok
+    ? opencode2
+    : runCommand(['opencode', '--version'], {cwd, env, timeoutMs: 10_000});
+  const mainagyPath = resolveMainagyLauncher(env);
+  const mainagy = runCommand([mainagyPath, '--version'], {cwd, env, timeoutMs: 10_000});
+  const mainagyModels = mainagy.ok
+    ? runCommand([mainagyPath, 'models'], {cwd, env, timeoutMs: 30_000})
+    : null;
   const key = keyFileStatus({env});
   const envKey = Boolean(env.TYPESAFE_API_KEY);
   const nodeSqlite = hasNodeSqlite();
@@ -212,17 +220,16 @@ function cmdDoctor({env, cwd, flags}) {
       runtimeReachable: statusPayload?.runtime?.reachable ?? null,
       appVersion: statusPayload?.app?.version ?? null,
     },
-    opencode2: {
+    opencode: {
       installed: opencode.ok,
       version: firstLine(opencode.stdout) || null,
     },
-    codex: {
-      installed: codex.ok,
-      version: firstLine(codex.stdout) || null,
-    },
-    agy: {
-      installed: agy.ok,
-      version: firstLine(agy.stdout) || null,
+    mainagy: {
+      path: mainagyPath,
+      installed: mainagy.ok,
+      version: firstLine(mainagy.stdout) || null,
+      model: RESEARCH.model,
+      modelOffered: mainagyModels?.ok ? mainagyModels.stdout.includes(RESEARCH.model) : null,
     },
     typesafe: {
       envKey,
@@ -238,8 +245,10 @@ function cmdDoctor({env, cwd, flags}) {
       homeExists: fs.existsSync(home),
       launcherLink: link,
       launcherExists: fs.existsSync(link),
-      wrapperExists: fs.existsSync(path.join(home, 'bin', 'opencode-principal.sh')),
-      configScriptExists: fs.existsSync(path.join(home, 'bin', 'opencode-principal-config.mjs')),
+      wrapperExists: ['opencode-agent.sh', 'mainagy-agent.sh'].every(name =>
+        fs.existsSync(path.join(home, 'bin', name)),
+      ),
+      configScriptExists: fs.existsSync(path.join(home, 'bin', 'opencode-agent-config.mjs')),
       instructionTargets: instructions,
     },
     receiptsDir: receiptsDir(env),
@@ -248,9 +257,9 @@ function cmdDoctor({env, cwd, flags}) {
   };
   report.ok =
     report.orca.runtimeReachable === true &&
-    report.opencode2.installed &&
-    report.codex.installed &&
-    report.agy.installed &&
+    report.opencode.installed &&
+    report.mainagy.installed &&
+    report.mainagy.modelOffered === true &&
     nodeSqlite &&
     (envKey || (key.exists && key.secure)) &&
     report.harness.launcherExists &&
@@ -268,9 +277,11 @@ function printDoctor(report) {
   console.log(`node: ${report.node}`);
   console.log(`cwd: ${report.cwd}`);
   console.log(`orca: ${report.orca.path} (${report.orca.source}) runtime=${report.orca.runtimeReachable}`);
-  console.log(`opencode2: ${report.opencode2.installed ? report.opencode2.version : 'MISSING'}`);
-  console.log(`codex: ${report.codex.installed ? report.codex.version : 'MISSING'}`);
-  console.log(`agy: ${report.agy.installed ? report.agy.version : 'MISSING'}`);
+  console.log(`opencode: ${report.opencode.installed ? report.opencode.version : 'MISSING'}`);
+  console.log(
+    `mainagy: ${report.mainagy.installed ? report.mainagy.version : 'MISSING'} (${report.mainagy.path})`,
+  );
+  console.log(`  ${report.mainagy.model}: ${report.mainagy.modelOffered ? 'offered' : 'NOT offered'}`);
   console.log(
     `TypeSafe: env=${report.typesafe.envKey} file=${report.typesafe.keyFileExists ? `${report.typesafe.keyFileMode}` : 'missing'} secure=${report.typesafe.keyFileSecure}`,
   );
@@ -323,7 +334,7 @@ function cmdPlan({env, cwd, flags, args}) {
         : {};
     const plan = planPrincipal({
       orcaPath: orca.path,
-      wrapperPath: resolveOpencodePrincipalWrapper({env, sourceRoot: SOURCE_ROOT}),
+      wrapperPath: resolveWrapper('opencode-agent.sh', {env, sourceRoot: SOURCE_ROOT}),
       worktree: stringFlag(flags, 'worktree', 'current'),
       title: stringFlag(flags, 'title', 'OpenCode principal'),
       sessionId: stringFlag(flags, 'session', buildSessionId()),
@@ -336,6 +347,7 @@ function cmdPlan({env, cwd, flags, args}) {
   if (role === 'implementation') {
     const plan = planImplementation({
       orcaPath: orca.path,
+      wrapperPath: resolveWrapper('opencode-agent.sh', {env, sourceRoot: SOURCE_ROOT}),
       taskFile: stringFlag(flags, 'task-file', '<task-file>'),
       taskId: optionalString(flags['task-id']),
       retryOf: optionalString(flags['retry-of']),
@@ -349,6 +361,7 @@ function cmdPlan({env, cwd, flags, args}) {
   if (role === 'research') {
     const plan = planResearch({
       orcaPath: orca.path,
+      wrapperPath: resolveWrapper('mainagy-agent.sh', {env, sourceRoot: SOURCE_ROOT}),
       taskFile: stringFlag(flags, 'task-file', '<task-file>'),
       worktree: stringFlag(flags, 'worktree', 'current'),
       title: stringFlag(flags, 'title', 'Research'),
@@ -404,7 +417,7 @@ function cmdPrincipal({env, cwd, flags}) {
   const task = prepareTask({flags, env, dryRun: Boolean(flags['dry-run'])});
   const plan = planPrincipal({
     orcaPath: orca.path,
-    wrapperPath: resolveOpencodePrincipalWrapper({env, sourceRoot: SOURCE_ROOT}),
+    wrapperPath: resolveWrapper('opencode-agent.sh', {env, sourceRoot: SOURCE_ROOT}),
     worktree: stringFlag(flags, 'worktree', 'current'),
     title: stringFlag(flags, 'title', 'OpenCode principal'),
     prompt: optionalString(flags.prompt),
@@ -426,7 +439,7 @@ function cmdPrincipal({env, cwd, flags}) {
   saveReceipt(completed, env);
   printLaunchReceipt(completed, flags, env);
   if (verification.status === 'mismatch') return 4;
-  if (verification.status !== 'high' && completed.status === 'awaiting_verification') return 2;
+  if (verification.status !== 'verified' && completed.status === 'awaiting_verification') return 2;
   return completed.status === 'failed' ? 1 : 0;
 }
 
@@ -445,6 +458,7 @@ function cmdImplementation({env, cwd, flags}) {
   if (!retryOf && !task) fail('Implementation needs --task-file <path>, --task <text>, or --task-id/--retry-of.');
   const plan = planImplementation({
     orcaPath: orca.path,
+    wrapperPath: resolveWrapper('opencode-agent.sh', {env, sourceRoot: SOURCE_ROOT}),
     taskFile: task?.path ?? null,
     taskId,
     retryOf,
@@ -470,6 +484,7 @@ function cmdResearch({env, cwd, flags}) {
   if (!task) fail('Research needs --task-file <path> or --task <text>.');
   const plan = planResearch({
     orcaPath: orca.path,
+    wrapperPath: resolveWrapper('mainagy-agent.sh', {env, sourceRoot: SOURCE_ROOT}),
     taskFile: task.path,
     worktree: stringFlag(flags, 'worktree', 'current'),
     title: stringFlag(flags, 'title', 'Research'),
@@ -560,22 +575,24 @@ function parseStateText(text) {
 
 function cmdVerifySession({env, flags}) {
   let sessionId = optionalString(flags.session);
+  let recorded = null;
   if (!sessionId && flags.receipt) {
     const receipt = loadReceipt(flags.receipt, env);
     sessionId = receipt.sessionId;
+    recorded = receipt.plan?.expectedModel ?? null;
   }
   if (!sessionId) fail('Usage: orca-team verify-session --session <id> [--json]');
-  const expected = {
+  const expected = recorded ?? {
     providerID: env.ORCA_HARNESS_PRINCIPAL_PROVIDER || PRINCIPAL.providerID,
     id: env.ORCA_HARNESS_PRINCIPAL_MODEL || PRINCIPAL.model,
-    variant: env.ORCA_HARNESS_PRINCIPAL_VARIANT || PRINCIPAL.variant,
+    variant: optionalString(flags.effort) || env.ORCA_HARNESS_PRINCIPAL_VARIANT || PRINCIPAL.variant,
   };
   const result = verifySessionModel({
     sessionId,
     expected,
     dbPath: optionalString(flags['db-path']) || undefined,
   });
-  if (flags.json) printJson({ok: result.status === 'high', ...result});
+  if (flags.json) printJson({ok: result.status === 'verified', ...result});
   else {
     console.log(`session: ${sessionId}`);
     console.log(`verification: ${result.status}`);
@@ -585,7 +602,7 @@ function cmdVerifySession({env, flags}) {
     }
     console.log(`expected: ${expected.providerID}/${expected.id}#${expected.variant}`);
   }
-  if (result.status === 'high') return 0;
+  if (result.status === 'verified') return 0;
   if (result.status === 'mismatch') return 1;
   return 2;
 }

@@ -37,9 +37,9 @@ test('managed block appends to existing instructions and replaces idempotently',
 
 test('global install copies the launcher, roles, and instruction blocks with a backup', () => {
   const {root, env} = tempEnv();
-  const codexFile = path.join(env.HOME, '.codex', 'AGENTS.md');
-  fs.mkdirSync(path.dirname(codexFile), {recursive: true});
-  fs.writeFileSync(codexFile, '# My Codex rules\n\nDo not remove.\n');
+  const geminiFile = path.join(env.HOME, '.local', 'share', 'mainagy', '.gemini', 'GEMINI.md');
+  fs.mkdirSync(path.dirname(geminiFile), {recursive: true});
+  fs.writeFileSync(geminiFile, '# My Gemini rules\n\nDo not remove.\n');
   const keyFile = path.join(env.XDG_CONFIG_HOME, 'orca-harness', 'typesafe.env');
   fs.mkdirSync(path.dirname(keyFile), {recursive: true});
   fs.writeFileSync(keyFile, 'TYPESAFE_API_KEY=do-not-touch\n');
@@ -47,21 +47,23 @@ test('global install copies the launcher, roles, and instruction blocks with a b
 
   const first = installGlobal({sourceRoot: SOURCE_ROOT, env});
   assert.equal(fs.existsSync(path.join(first.harnessHome, 'bin', 'orca-team.mjs')), true);
-  assert.equal(fs.existsSync(path.join(first.harnessHome, 'bin', 'opencode-principal.sh')), true);
-  assert.equal(fs.existsSync(path.join(first.harnessHome, 'roles', 'codex.md')), true);
+  assert.equal(fs.existsSync(path.join(first.harnessHome, 'bin', 'opencode-agent.sh')), true);
+  assert.equal(fs.existsSync(path.join(first.harnessHome, 'roles', 'implementation.md')), true);
   assert.equal(fs.existsSync(path.join(first.harnessHome, 'lib', 'jev.mjs')), true);
   assert.equal(fs.existsSync(first.link), true);
   assert.equal(fs.readlinkSync(first.link), path.join(first.harnessHome, 'bin', 'orca-team.mjs'));
-  assert.ok(first.backups.some(backup => backup.target === codexFile));
+  assert.ok(first.backups.some(backup => backup.target === geminiFile));
   assert.equal(fs.readFileSync(keyFile, 'utf8'), 'TYPESAFE_API_KEY=do-not-touch\n');
-  const codexText = fs.readFileSync(codexFile, 'utf8');
-  assert.match(codexText, /My Codex rules/);
-  assert.match(codexText, /BEGIN orca-harness/);
-  assert.match(codexText, /Codex implementation worker/);
+  const geminiText = fs.readFileSync(geminiFile, 'utf8');
+  assert.match(geminiText, /My Gemini rules/);
+  assert.match(geminiText, /BEGIN orca-harness/);
+  assert.match(geminiText, /mainagy research worker/);
+  assert.equal(geminiText.includes(path.join(first.harnessHome, 'roles', 'research.md')), true);
+  assert.equal(fs.existsSync(path.join(env.HOME, '.gemini')), false);
 
   const second = installGlobal({sourceRoot: SOURCE_ROOT, env});
-  const codexSecond = fs.readFileSync(codexFile, 'utf8');
-  assert.equal((codexSecond.match(/BEGIN orca-harness/g) ?? []).length, 1);
+  const geminiSecond = fs.readFileSync(geminiFile, 'utf8');
+  assert.equal((geminiSecond.match(/BEGIN orca-harness/g) ?? []).length, 1);
   assert.equal(second.backups.length, 0);
   assert.equal(fs.readFileSync(keyFile, 'utf8'), 'TYPESAFE_API_KEY=do-not-touch\n');
 });

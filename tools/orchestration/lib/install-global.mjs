@@ -5,47 +5,43 @@ import {ensurePrivateDir, nowIso, writeFileAtomic, writeJsonAtomic} from './util
 
 const MANAGED_START = '<!-- BEGIN orca-harness (managed, opt-in) -->';
 const MANAGED_END = '<!-- END orca-harness (managed, opt-in) -->';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 
 export const INSTRUCTION_TARGETS = Object.freeze([
   {
-    id: 'codex',
-    file: env => path.join(homeDir(env), '.codex', 'AGENTS.md'),
-    role: 'Codex implementation worker',
-    roleFile: 'roles/codex.md',
-  },
-  {
     id: 'opencode',
     file: env => path.join(configHome(env), 'opencode', 'AGENTS.md'),
-    role: 'OpenCode principal',
+    role: 'OpenCode principal, or implementation worker when `ORCA_HARNESS_ACTIVE_ROLE=implementation`',
     roleFile: 'roles/opencode.md',
   },
   {
-    id: 'antigravity',
-    file: env => path.join(homeDir(env), '.gemini', 'GEMINI.md'),
-    role: 'Antigravity research worker',
-    roleFile: 'roles/antigravity.md',
+    id: 'mainagy',
+    file: env =>
+      path.join(homeDir(env), '.local', 'share', 'mainagy', '.gemini', 'GEMINI.md'),
+    role: 'mainagy research worker',
+    roleFile: 'roles/research.md',
+    ownHome: true,
   },
 ]);
 
-function managedBlock(target) {
+function managedBlock(target, harnessDir) {
   return [
     MANAGED_START,
     '## Orca team harness (opt-in)',
     '',
     'This block is installed by the reusable Orca team harness. It is deliberately opt-in: apply it only when the user explicitly asks to use the Orca team harness, the `orca-team` launcher, or supervised Orca orchestration.',
     '',
-    `Your role is **${target.role}**. Read \`~/.config/orca-harness/AGENTS.md\` and \`~/.config/orca-harness/${target.roleFile}\` before acting.`,
+    `Your role is **${target.role}**. Read \`${harnessDir}/AGENTS.md\` and \`${harnessDir}/${target.roleFile}\` before acting.`,
     '',
-    'Do not auto-start agents, do not recursively launch the harness, and do not apply this workflow to unrelated tasks. The OpenCode principal decides; only the Codex implementation worker edits app code; Antigravity research never edits app code; Jev is advisory only and its confidence is never permission. Use native Orca mailbox supervision and `worker_done`; never poll or build a custom scheduler.',
+    'Do not auto-start agents, do not recursively launch the harness, and do not apply this workflow to unrelated tasks. The OpenCode principal decides; only the OpenCode implementation worker edits app code; mainagy research never edits app code; Jev is advisory only and its confidence is never permission. Use native Orca mailbox supervision and `worker_done`; never poll or build a custom scheduler.',
     '',
     'Commands: `orca-team doctor`, `orca-team principal`, `orca-team implementation --task-file <file> --effort low|high`, `orca-team research --task-file <file>`, `orca-team jev --example`, `orca-team verify-session --session <id>`.',
     MANAGED_END,
   ].join('\n');
 }
 
-export function mergeManagedBlock(existing, target) {
-  const block = managedBlock(target);
+export function mergeManagedBlock(existing, target, harnessDir = '~/.config/orca-harness') {
+  const block = managedBlock(target, harnessDir);
   const text = String(existing ?? '');
   const start = text.indexOf(MANAGED_START);
   const end = text.indexOf(MANAGED_END);
@@ -66,8 +62,9 @@ export function installGlobal({sourceRoot, env = process.env, dryRun = false} = 
   const files = [
     ['global/AGENTS.md', 'AGENTS.md', 0o644],
     ['bin/orca-team.mjs', 'bin/orca-team.mjs', 0o755],
-    ['bin/opencode-principal.sh', 'bin/opencode-principal.sh', 0o755],
-    ['bin/opencode-principal-config.mjs', 'bin/opencode-principal-config.mjs', 0o755],
+    ['bin/opencode-agent.sh', 'bin/opencode-agent.sh', 0o755],
+    ['bin/mainagy-agent.sh', 'bin/mainagy-agent.sh', 0o755],
+    ['bin/opencode-agent-config.mjs', 'bin/opencode-agent-config.mjs', 0o755],
   ];
   for (const name of fs.readdirSync(path.join(sourceRoot, 'lib'))) {
     if (name.endsWith('.mjs')) files.push([path.join('lib', name), path.join('lib', name), 0o644]);
@@ -104,12 +101,15 @@ export function installGlobal({sourceRoot, env = process.env, dryRun = false} = 
     }
   }
 
-  // The previous Codex-principal install shipped an OpenCode implementation
-  // wrapper. The implementation role is now Codex, so remove those obsolete
-  // private launcher files instead of leaving a misleading copy behind.
+  // Remove files from older role assignments instead of leaving misleading copies.
   for (const relative of [
     'bin/opencode-implementation.sh',
     'bin/opencode-implementation-config.mjs',
+    'bin/opencode-principal.sh',
+    'bin/opencode-principal-config.mjs',
+    'lib/opencode-principal-config.mjs',
+    'roles/codex.md',
+    'roles/antigravity.md',
   ]) {
     const target = path.join(home, relative);
     if (!fs.existsSync(target)) continue;
@@ -149,7 +149,7 @@ export function installGlobal({sourceRoot, env = process.env, dryRun = false} = 
     const file = target.file(env);
     const exists = fs.existsSync(file);
     const before = exists ? fs.readFileSync(file, 'utf8') : '';
-    const after = mergeManagedBlock(before, target);
+    const after = mergeManagedBlock(before, target, target.ownHome ? home : undefined);
     actions.push({
       action: dryRun ? 'would-update' : 'update',
       target: file,

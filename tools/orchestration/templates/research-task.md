@@ -6,6 +6,10 @@ Copy this file, fill every section, and pass it to the OpenCode principal:
 orca-team research --task-file /absolute/path/to/research-task.md --title "Short title"
 ```
 
+## Role
+
+You are the research worker, not the principal. Your rules are in `roles/research.md` in the harness directory named by your global instructions. Do not edit files in the repository.
+
 ## Question
 
 - Exact question to answer:

@@ -1,6 +1,6 @@
 # Harness evidence — 2026-11-14
 
-> **Configuration note:** Sections below the role-reversal section document the original Codex-principal build. The current harness uses the OpenCode principal plus Codex implementation worker described in the role-reversal section and the updated README/RUNBOOK. Historical evidence is kept so earlier live results remain auditable.
+> **Historical.** This file records the 2026-11-14 builds that used Codex. The current team is in [RUNBOOK.md](RUNBOOK.md) and ADR-015 in [DECISIONS.md](../DECISIONS.md).
 
 This file records the evidence produced while building the opt-in Orca team harness. It contains no API keys or secrets.
 

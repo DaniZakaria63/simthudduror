@@ -7,6 +7,7 @@ import {
   recordCommandResult,
   saveReceipt,
 } from './receipts.mjs';
+import {DEEPSEEK, RESEARCH} from './commands.mjs';
 import {normalizeOrcaPayload, parseJsonOutput, sleepSync} from './util.mjs';
 
 export function runCommand(argv, {cwd = process.cwd(), env = process.env, timeoutMs = 180_000} = {}) {
@@ -88,8 +89,11 @@ export function runPlan({receipt, plan, cwd = process.cwd(), env = process.env, 
       cwd,
     });
 
-    if (step.readyCheck === 'opencode') {
-      const readiness = inspectOpenCodeReady(result);
+    if (step.readyCheck) {
+      const readiness =
+        step.readyCheck === 'mainagy'
+          ? inspectMainagyReady(result, step.label)
+          : inspectOpenCodeReady(result, step.variant);
       if (!readiness.ok) {
         markFailure(receipt, readiness.reason);
         saveReceipt(receipt, env);
@@ -149,7 +153,26 @@ export function runPlan({receipt, plan, cwd = process.cwd(), env = process.env, 
   return receipt;
 }
 
-export function inspectOpenCodeReady(result) {
+export function inspectMainagyReady(result, label = RESEARCH.label) {
+  const terminal = result?.unwrapped?.terminal ?? result?.payload?.result?.terminal ?? null;
+  const screen = Array.isArray(terminal?.tail) ? terminal.tail.join('\n') : '';
+  if (!screen.trim() || terminal.status === 'exited') {
+    return {ok: false, reason: 'mainagy has no rendered screen; refusing to send the task blind.'};
+  }
+  const blockers = [
+    ['Do you trust the contents', 'mainagy does not trust this folder yet. Run mainagy here once and confirm the folder.'],
+    ['not signed in', 'mainagy is not signed in, or is still signing in.'],
+  ];
+  for (const [marker, reason] of blockers) {
+    if (screen.includes(marker)) return {ok: false, reason};
+  }
+  if (label && !screen.includes(label)) {
+    return {ok: false, reason: `mainagy is not showing the expected model: ${label}.`};
+  }
+  return {ok: true, reason: 'mainagy is ready and no trust or sign-in prompt is visible.'};
+}
+
+export function inspectOpenCodeReady(result, variant = 'high') {
   const terminal = result?.unwrapped?.terminal ?? result?.payload?.result?.terminal ?? null;
   if (!terminal) {
     return {ok: false, reason: 'Could not read the OpenCode TUI screen; refusing to send the task blind.'};
@@ -178,18 +201,18 @@ export function inspectOpenCodeReady(result) {
   if (!composerReady) {
     return {ok: false, reason: 'OpenCode composer was not ready on the rendered screen.'};
   }
-  if (!screen.includes('DeepSeek V4.1 Flash') || !screen.includes('OpenCode Go')) {
+  if (!screen.includes(DEEPSEEK.label) || !screen.includes('OpenCode Go')) {
     return {
       ok: false,
       reason:
-        'OpenCode is not showing the expected OpenCode Go DeepSeek V4.1 Flash principal model. Select it before dispatch.',
+        `OpenCode is not showing the expected model: OpenCode Go ${DEEPSEEK.label}. If OpenCode Go moved to a newer build, update DEEPSEEK.label in lib/commands.mjs.`,
     };
   }
-  if (!screen.includes('OpenCode Go · high')) {
+  if (!screen.includes(`OpenCode Go · ${variant}`)) {
     return {
       ok: false,
       reason:
-        'OpenCode is not at the high variant. Use ctrl+x m / Switch model variant and select high before dispatch.',
+        `OpenCode is not at the ${variant} variant. Check the private state directory written by opencode-agent.sh.`,
     };
   }
   return {ok: true, reason: 'OpenCode composer is ready and no auth/MCP blocker is visible.'};

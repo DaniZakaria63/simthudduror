@@ -89,8 +89,8 @@ export function verifySessionModel({
     const mismatches = uniqueObserved.filter(model => !matches.includes(model));
     if (mismatches.length === 0) {
       return {
-        status: 'high',
-        reason: 'observed assistant-message model matches the expected principal variant',
+        status: 'verified',
+        reason: 'observed assistant-message model matches the expected model and variant',
         expected,
         observed: uniqueObserved,
         sessionId,
@@ -99,7 +99,7 @@ export function verifySessionModel({
     }
     return {
       status: 'mismatch',
-      reason: 'observed assistant-message model does not match the expected principal variant',
+      reason: 'observed assistant-message model does not match the expected model and variant',
       expected,
       observed: uniqueObserved,
       sessionId,
