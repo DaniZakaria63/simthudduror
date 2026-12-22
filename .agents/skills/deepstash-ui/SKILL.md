@@ -27,10 +27,9 @@ a feed. Those need a separate plan (see `04-patterns.md § What not to copy`).
 
 1. Read the task prompt and `*.plan.md`; check whether it is a docs-only, migration or redesign task.
 2. Read `docs/design/deepstash/05-application.md` and the component/screen page you need.
-3. Inspect the current screen and `src/shared/theme/tokens.ts`. The shipped Home/Reader still use the
-   legacy navy/cream tokens; do not restyle them opportunistically.
+3. Inspect the current screen and `src/shared/theme`. Reuse its tokens and `src/shared/components`.
 4. Decide the **one** primary action and the **one** content unit before choosing components.
-5. If the task changes the two-screen behaviour, the reader gestures, or adds a dependency, stop and
+5. If the task changes the navigation, the reader gestures, or adds a dependency, stop and
    confirm scope in the plan.
 
 ## Non-negotiables

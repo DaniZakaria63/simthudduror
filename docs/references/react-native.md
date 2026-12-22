@@ -92,11 +92,11 @@ All requested URLs were retrieved and validated verbatim on 2026-11-14:
 
 | Feature / Pattern | Project Reality (`simtudduror`) | Applicability & Actionable Practice |
 |---|---|---|
-| **Feature Isolation** | `src/features/home`, `src/features/reader` | Project Requirement. Enforce strict boundaries via ESLint; do not import internal feature components cross-feature. |
+| **Feature Isolation** | `src/features/*` | Project Requirement. Enforce strict boundaries via ESLint; do not import internal feature components cross-feature. |
 | **Native Stack** | `@react-navigation/native-stack` ^7.21.0, `react-native-screens` ^4.30.1 | Directly aligned with upstream. Keep screens within native stack container. |
 | **Safe Areas** | `react-native-safe-area-context` ^5.5.2 | Directly aligned with upstream. Used in ReaderScreen for topBar back button padding. |
 | **Nested Transform Hierarchy** | `ZoomableImage.tsx` uses nested animated views: outer translate `[{ translateX }, { translateY }]`, inner scale `[{ scale }]`. | Preserve existing transform nesting order: translate outside scale ensures translation coordinates operate on unscaled screen points without scaling distortion. Do not reorder to scale then translate. |
-| **Reader & Catalog Scope** | 6 static catalog entries; Reader displays one bundled image per route via `imageKey`. | Reader loads a single bundled image asset based on route params (`masjid_sophia`, `habibal`, `sholawat`). It is not an indexed multi-chapter or multi-page reader; standard static image rendering applies. |
+| **Reader & Catalog Scope** | Static catalog in `src/features/syair/catalog.ts`; `Reader` takes a `syairId`. | A syair has one or more bundled page images; the reader shows page controls when there are several. |
 | **Unit Testing** | `@testing-library/react-native` ^13.3.3, `jest` ^29.6.3 | Directly aligned. Test user gestures, button taps, error states, and navigation calls to maintain >80% coverage. |
 
 ---

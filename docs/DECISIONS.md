@@ -81,7 +81,7 @@ needs no custom routing code. The design deliberately avoids the rest of the nat
 | Why | Preserves the legacy PhotoView behavior (pinch/pan/double-tap) without adding two native modules and Babel configuration under a one-session build. |
 
 **Implementation.** Nested `Animated.View`s (translate outside, scale inside), `PanResponder`, pure
-math extracted to `lib/zoomMath.ts`, native-driver spring settle. See
+math extracted to `zoomMath.ts`, native-driver spring settle. See
 [ARCHITECTURE.md §5](ARCHITECTURE.md#5-reader-feature-srcfeaturesreader).
 
 **Trade-off.** Gesture processing runs on the JS thread; acceptable for one image and simpler to test.
@@ -187,7 +187,57 @@ install/launch `id.maulid.app` and old builds can live side by side.
 
 ---
 
-## Rejected options (summary)
+## ADR-014: Follow the author's bare React Native reference app
+
+**Context.** The author asked for this project to follow another of their apps in architecture, rules,
+taste and code quality, and to stop journaling because it wastes tokens.
+
+**Decision.** Bare React Native without Expo, with minimal and deliberate native changes. Navigation moved
+into `src/app`, screens take callbacks, imports use `@/` (`babel-plugin-module-resolver`), pure modules sit
+at the feature root and tests are colocated. Another feature's `index.ts` may be imported; its internals
+may not. Rules live in `docs/rule/`. The 81% coverage floor stays, because this project's prompt asks for
+more than 80%.
+
+**Consequence.** Behaviour is unchanged. TanStack Query, Zustand, zod and the other data libraries are the
+default choice, but are installed only when a feature needs them.
+
+---
+
+## ADR-015: Agent team on DeepSeek V4.1 Flash 1214 and mainagy Neon
+
+**Context.** The author asked for the orchestration to focus on OpenCode Go DeepSeek V4.1 Flash 1214 and the
+Neon model of `mainagy`, a second Antigravity install with its own profile, separate from `agy`.
+
+**Decision.** DeepSeek is both principal and implementation worker, in separate sessions so review stays
+independent. Research runs on `mainagy` as `gemini-4-neon-xhigh`; plain `agy` is not used. Codex has no
+role; Jev stays advisory. Launch gates require both models by name.
+
+**Consequence.** A new DeepSeek build stops launches until `DEEPSEEK.label` in
+`tools/orchestration/lib/commands.mjs` is updated. `mainagy` skips permission prompts, so research being
+read-only depends on instructions and a `git status` check.
+
+---
+
+## ADR-016: Rewrite as a fresh app with the reference app's basic features
+
+**Context.** The author asked for the code to be rewritten entirely as a fresh React Native project with the
+basic features of the reference app. Deepstash is the design and feature reference, BSJ7 the code reference.
+
+**Decision.** The app source and tests were replaced. Basic features are Beranda, Jelajah, Tersimpan,
+Pengaturan and the reader. Zustand and MMKV (with Nitro Modules) hold saved syair, last read and theme;
+`@react-navigation/bottom-tabs` adds the tabs. ESLint's built-in `no-restricted-imports` replaces the custom
+boundary rule and its fixtures. Icons come from the author's BSJ7 app.
+
+The six placeholder entries (SATU to ENAM) repeated three images. They are now two entries named after the
+title printed on each page. The third image, a photo of the Hagia Sophia interior, was not a syair page and
+was removed.
+
+**Consequence.** This supersedes the legacy look and the "no global state" choice. Accounts, community,
+streaks and subscriptions are left out. The app needs more syair content.
+
+---
+
+## Rejected options for the first migration (summary)
 
 | Option | Reason |
 | --- | --- |

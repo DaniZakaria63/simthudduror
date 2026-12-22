@@ -1,59 +1,126 @@
 # Initialization plan
 
-Source: [init.prompt.txt](init.prompt.txt), preserved verbatim. Principal analysis: 2026-11-14.
+Source: [init.prompt.txt](init.prompt.txt), preserved verbatim.
+First analysis: 2026-11-14. **Re-analysed and corrected: 2026-12-22**, after the user reported that the
+project had misunderstood the prompt, and updated the same day with two later instructions:
 
-## Interpretation and current evidence
+1. Follow the author's bare React Native reference app in architecture, rules, taste and code quality.
+2. **No journaling**, because it burns tokens. This replaces the prompt's `.agents/journal` line.
 
-This prompt establishes engineering conventions for a React Native CLI Android/iOS repository. It does not request new product features or a rewrite into Kotlin/Swift. Both native hosts are first-class targets; TypeScript supports their shared reader behavior. Preserve the six-item Home catalog, Reader, navigation/back/error states, and pinch/pan/double-tap gestures.
+Labels used below:
 
-The current source has feature-isolated `home` and `reader` modules, an app/navigation composition root, and shared assets/theme/types. Services, local persistence, state and UI belong to their owning feature when required; empty layers and a global state manager add no value today. Promote a component to `src/shared/components` only when multiple features actually use it. React files use imports/types/constants and hooks/handlers first, JSX next, StyleSheet last; non-React files use a suitable dependency-first structure.
+- **Explicit**: the prompt says it. Quotes keep the original spelling.
+- **Inferred**: our reading. It can be wrong, and the user can overrule it.
+- **Open**: only the user can decide. Do not settle it silently.
 
-The sole provider `~/WebstormProjects/maulid.id` is under concurrent implementation. The complete dated extraction in `docs/api/inventory.json` captures all eight account/post route declarations, their request/response types, validation/auth/error behavior, and shared transport details from the 2026-11-14 07:20:31 UTC source snapshot (59 files). Source references and fingerprints distinguish implemented declarations, planning, unresolved source issues and unknown runtime wiring. This is an extraction deliverable, not continuous synchronization; re-extract against the provider before future integration.
+If this plan, `AGENTS.md`, a skill or any other doc conflicts with an explicit prompt line, the prompt
+wins unless the user has changed it later.
 
-Pre-existing uncommitted harness files in the original checkout are user work. Leave them intact and use the installed opt-in harness for this task; do not silently add those files to this branch.
+## 1. What the prompt is
 
-## Requirements and deliverables
+These are standing rules for **all future work**, not a one-time documentation task. The closing line
+says: "All those information supopsed to be extracted to all this codebase accordingly." The rules must
+therefore be visible in how the code is built, not only described in Markdown.
 
-| Prompt requirement | Implementation / evidence |
+## 2. What the earlier plan got wrong
+
+| # | Prompt says | Earlier plan did | Correction |
+| --- | --- | --- | --- |
+| 1 | "focus on native android and native ios. The javascript side is only to support them." | Said TypeScript supports "shared reader behavior", ruled out native work, and accepted unchanged native hosts as success | Native means a bare app without Expo (section 3) |
+| 2 | "Each feature has its own component, service, local, state, and ui management" | Reduced it to "when required" and said the layers "add no value today" | A feature owns all of them; folders are created as needed (section 4) |
+| 3 | Extract the API contracts "for futher work" | Treated extraction as the finish line and stressed that the reader stays offline | The provider is the intended API for later work (section 5) |
+| 4 | Codex is principal, OpenCode is executor | Replaced the assignment with the reversed roles as the permanent rule | Record the prompt's roles and the later change separately (section 7) |
+| 5 | "Use Jev by Typesafe to help all model decision." | Applied it to a few checkpoints | It applies to every model decision, in an advisory role (section 7) |
+| 6 | "Read verbatim and deeply analyze" | Paraphrased the prompt into a table, then marked everything complete | Quote each rule and report gaps honestly (section 8) |
+
+## 3. Native first
+
+**Explicit:** React Native CLI; the focus is native Android and native iOS; JavaScript only supports them.
+
+**Clarified by the author on 2026-12-22:** the point is React Native that goes to native directly, instead of
+full Expo or heavy reliance on it. The reference app shows what that means:
+
+- A bare app that owns and commits `android/` and `ios/`; no Expo modules or config plugins.
+- Native changes are minimal and deliberate. TypeScript is the shared core; Kotlin and Swift are for
+  platform integration.
+- Preference order: React Native core, a maintained native library, then a small TurboModule of our own
+  behind a typed wrapper.
+
+An earlier draft of this correction inferred that gestures and rendering should move to Kotlin/Swift. That
+was wrong. The Reader's core `Animated` and `PanResponder` engine fits the reference and stays.
+
+This project already has no Expo dependency. Rules: [native-and-dependencies](../rule/native-and-dependencies.md).
+
+## 4. Architecture and code pattern
+
+| Prompt | Meaning | State on 2026-12-22 |
+| --- | --- | --- |
+| "Modular by feature based" | Code is grouped by feature under `src/features/<feature>` | Done |
+| "Each feature has its own component, service, local, state, and ui management" | A feature owns `screens`, `components`, `hooks`, `services`, `schemas`, `store` and its pure modules | Done; as in the reference, only needed folders exist |
+| "closed from others" | Other code uses only a feature's `index.ts` | Done; enforced by lint |
+| "used by more than one feature ... global component" | It moves to `src/shared/components` | Rule recorded; no component qualifies yet |
+| "All agentic code creation ... under .agents/journal" | Withdrawn by the author on 2026-12-22 | Retired |
+| Top imports/variables, middle UI, bottom styling; "Another files adjust accordingly" | Fixed reading order for React files; an equivalent order elsewhere | The four files with styles have imports, then UI, then styles |
+| "Write unit test with coverage > 80%" | Strictly above 80% | 81% gate; last recorded 99.58 / 91.86 / 100 / 99.57% |
+
+Rules: [architecture](../rule/architecture.md), [code style](../rule/code-style.md), [testing](../rule/testing.md).
+
+## 5. API provider
+
+**Explicit:** `~/WebstormProjects/maulid.id` is "the original and the only source of endpoint", and "all
+api data contract" is extracted into `docs/api` for further work.
+
+- [docs/api](../api/README.md) holds eight account/post routes from a snapshot taken 2026-11-14 07:20:31 UTC.
+- That checkout **does not exist on this machine** as of 2026-12-22, so freshness could not be checked.
+  Restore it and re-extract before any API work. Never invent an endpoint.
+- **Inferred:** contracts were requested because the app is expected to use this API later. "Offline" and
+  "no account" describe the current app; the prompt does not set them as permanent rules.
+- Networking still starts only with its own prompt. This prompt asks for contracts, not a client.
+
+## 6. Prompts, branches and delivery
+
+| Prompt | Rule |
 | --- | --- |
-| Read codebase first | Review app, tests, native hosts, configuration and existing docs before editing; journal observations. |
-| Native Android and iOS focus | Document native-first priorities and platform verification limits; preserve hosts and current behavior. |
-| Feature modules and encapsulated component/service/local/state/UI | Document ownership and enforce imports through ESLint; test the rule with valid/invalid import fixtures. |
-| Shared multi-feature components | Document `src/shared/components` promotion rule; no empty scaffolding or moving feature-private components prematurely. |
-| All agentic creation journaled | Add `.agents/journal` index/convention and an initialization entry with changes, commands/results, decisions, limitations and branch/worktree. |
-| React file order | Record imports/variables and logic, then UI, then styles; verify existing components conform. |
-| Unit coverage strictly above 80% | Collect every executable `src/**/*.{ts,tsx}` module (exclude only declaration files); thresholds 81% for statements, branches, functions, lines; meaningful gesture/UI tests, no ignoring difficult paths or mocking the subject under test. Ensure ordinary and CI test commands enforce it. |
-| Sole API provider and complete contract extraction | `docs/api/README.md` plus a machine-readable inventory with provider path, exact inspected files, complete dated endpoint/type inventory, unknown auth/error/pagination/payload fields, source fingerprint, re-extraction procedure; never invent endpoints. |
-| Prompt-specific branch/worktree | Dedicated `feat/init-foundation` worktree at `/home/dani/orca/workspaces/simthudduror/init-foundation`, based on the current migrated app commit `06e697f`. |
-| Small commits, named `{feature}: {description}` | Commit documentation, enforcement/testing and verification separately using `foundation:` / `testing:` prefixes. Stage exact files only. |
-| Push completed work | Principal reviews first, then push this branch to origin normally; no force-push. |
-| Retain worktree until human confirms merge | Keep this worktree after completion; record cleanup condition. |
-| OpenCode Go DeepSeek high / Codex Sol low-high / Antigravity / Jev | Current OpenCode principal coordinates and reviews; installed harness dispatches the sole Codex implementation worker at low or high effort; Antigravity researches references; live Jev advice informs decisions, never grants permission. This supersedes the source prompt's original Codex-principal assignment after the user's 2026-11-14 role reversal. Do not duplicate principal or alter global defaults. |
-| Read all three RN references | Antigravity retrieves the three prompt URLs and upstream primary docs; records practical guidance and version/applicability caveats under `docs/references`. |
-| Future `*.prompt.txt` → `*.plan.md` | Keep source prompts verbatim; write same-basename interpretation/analysis plan with acceptance evidence before implementation; document in AGENTS and developer guide. |
+| "One work of plan prompt ... specific worktree by specific branch" | One prompt, one branch, one worktree |
+| "Small commit is necessary" | Several small commits named `{feature name}: {short changes description}`; no single bulk commit |
+| "Push to origin when all work done" | Normal push after checks and review; no force-push |
+| "Remove worktree when human said the branch been merged" | Keep it until the user says so, then **do** remove it |
+| `*.prompt.txt` then `*.plan.md` | Keep the prompt verbatim; write the analysis beside it with the same base name |
 
-## Implementation sequence
+## 7. Orchestration
 
-1. Establish clean isolated worktree; preserve original dirty checkout and source prompt. Write this analysis before implementation.
-2. Obtain Jev advisory and Antigravity research. Use facts over model confidence.
-3. Sole OpenCode executor reads the source tree, implements repository guidance/API inventory/journal and ESLint feature encapsulation, and expands meaningful unit/component gesture coverage with strict thresholds.
-4. Run `npm run typecheck`, `npm run lint`, `npm test -- --runInBand`, `npm run test:ci -- --runInBand`, `npm run format:check`, and focused architecture-rule checks. Record actual counts and all four coverage metrics. Validate documentation links and inventory against provider source.
-5. Principal audits every requirement and code diff, verifies actual OpenCode model/effort, resolves any findings via the executor, records acceptance, creates remaining small scoped commits, and pushes to origin. Keep the worktree until the human confirms merge.
+| Role | Prompt (explicit) | Current, set by the author on 2026-12-22 |
+| --- | --- | --- |
+| System analyst and principal | Codex GPT Sol, high | OpenCode Go DeepSeek V4.1 Flash 1214, high |
+| Executor for "mostly all tasks" | OpenCode Go DeepSeek Flash V4.1, high | The same DeepSeek model in a separate session, low or high |
+| Research and searching | Antigravity | `mainagy` with Gemini 4 Neon, xhigh |
+| Help with "all model decision" | Jev by TypeSafe | Unchanged |
 
-## Scope and verification limits
+Codex has no role. See ADR-015 in [DECISIONS.md](../DECISIONS.md).
 
-Do not introduce networking, backend implementation, a web/Expo target, a visual redesign, a new state library, speculative folders or a native-platform rewrite. No global agent/Orca database/configuration edits. No secrets in evidence. No claiming prior Android/device evidence as a new run; iOS cannot be compiled on Linux. Native compilation is only necessary if native/build/runtime behavior changes.
+A direct instruction for a task always wins. For example, "do not use subagent or worker" means one agent
+does all of it. Jev advises; it never approves work.
 
-This plan is an acceptance checklist, not a claim that implementation has passed. Current results belong in `.agents/journal` and a separate verification record.
+## 8. Requirement status
 
+| Requirement | Status |
+| --- | --- |
+| Read the codebase first | Done |
+| Native focus: bare React Native, no Expo | Done |
+| Modular, isolated features | Done |
+| Feature-owned areas | Done, following the reference layout |
+| Global component rule | Recorded; not yet needed |
+| Journal | Withdrawn by the author |
+| React file structure | Done |
+| Coverage above 80% | Done: 102 tests, 99.58 / 91.86 / 100 / 99.58% on 2026-12-22 |
+| API contracts extracted | Done for the dated snapshot; freshness unverified |
+| Branch, small commits, push | Done for initialization |
+| Worktree removal | Open; the branch is merged in Git, but no user confirmation is recorded |
+| Named roles | Updated by the author to DeepSeek and Neon |
+| Three React Native references | Done: [react-native.md](../references/react-native.md) |
+| Rules extracted across the codebase | Done in `AGENTS.md`, `docs/rule/` and the `project-architecture` skill |
 
-## Implementation and acceptance evidence
+## 9. Follow-up work
 
-Implementation, independent review and the normal origin push are complete. The source prompt remains verbatim. [Initialization verification](../VERIFICATION-INIT-FOUNDATION.md), [principal check evidence](../evidence/init-principal-checks.json), and the [acceptance journal](../../.agents/journal/2026-11-14-init-acceptance.md) map requirements to observed results.
-
-- Feature boundaries are enabled in normal lint and exercised by 17 valid/22 invalid fixtures, including aliases, normalized paths, re-exports, literal dynamic imports/requires and TypeScript import-equals.
-- All 15 source modules are represented in coverage. Normal/CI Jest each pass 7 suites/102 tests; statements 99.58%, branches 91.86%, functions 100%, lines 99.57%, above the 81% gate. Typecheck, lint, focused rules and formatting pass.
-- `src`, `android` and `ios` are unchanged from `06e697f`. Native/device builds are not claimed for this tooling/docs/test task.
-- Agent/developer rules, prompt-to-plan naming and journaling are documented and committed; all requested references and model/advisory evidence are recorded.
-- API documentation covers all source-declared routes and referenced data contracts in its timestamped provider snapshot; later live-provider work is outside that snapshot and requires future re-extraction. No network client or backend edit was introduced.
-- Work uses `feat/init-foundation` in its dedicated worktree, with scoped `foundation:`/`testing:` commits. Retain the worktree until human merge confirmation. The branch was pushed normally to `origin` as commit `827f423`; no force-push was used.
+1. Restore the provider checkout and re-extract the contracts before API work.
+2. Give the theme semantic colour tokens when the Deepstash redesign is planned.

@@ -27,7 +27,7 @@ If an input is missing, say so and mark the review **conditional**; do not pass 
 
 ## Process
 
-1. **Scope check.** Is this a UI task? Does it change the two-screen contract, reader gestures,
+1. **Scope check.** Is this a UI task? Does it change the navigation, reader gestures,
    dependencies or product behaviour beyond the plan? Flag scope creep first.
 2. **Token audit.** Grep the diff for raw hex, magic font sizes, off-ramp spacing and one-off radii.
 3. **Hierarchy.** One `h1`, one primary action, first viewport contains purpose + content + action.

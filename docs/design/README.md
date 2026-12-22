@@ -14,11 +14,10 @@ constraints. It does not replace `AGENTS.md`, `docs/ARCHITECTURE.md` or a task's
 | Screen blueprints and IA | Done — [03-screens.md](deepstash/03-screens.md) |
 | Interaction and content patterns | Done — [04-patterns.md](deepstash/04-patterns.md) |
 | Application to Simtudduror | Done — [05-application.md](deepstash/05-application.md) |
-| App code migrated to the new tokens | **Not started** — requires its own plan and approval |
+| App code on the new tokens | Done — [ADR-016](../DECISIONS.md) |
 
-The shipped Home/Reader screens still use the legacy navy/cream tokens (`src/shared/theme/tokens.ts`).
-They are the current baseline, not a violation. **Do not restyle them opportunistically**; a redesign
-needs its own prompt, plan and verification.
+The app uses these foundations through `src/shared/theme`. Its token names are the ones in code; this folder
+is the reference for values and patterns.
 
 ## How to use this folder
 

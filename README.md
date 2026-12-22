@@ -1,79 +1,16 @@
-# Simtudduror 2021 Terbaru — React Native
+# Simtudduror
 
-A feature-based React Native rewrite of the legacy native Android app. The React Native app ships as
-`id.maulid.app` on both Android and iOS (the untouched legacy app keeps its original id on `dev-legacy`).
-The app is a two-screen syair/maulid reader: a catalog of six sections on a navy mosque
-hero screen, and a full-screen zoomable reader for each section page.
+An offline reader for syair and maulid, for Android and iOS. Bare React Native 0.88.1 with TypeScript, app id
+`id.maulid.app`. The interface is in Indonesian.
 
-> **Migration status.** Branch `feat/migration` replaces the old Android/Java/Gradle project with a
-> React Native 0.88.1 (TypeScript) codebase. The original app is preserved untouched on the
-> `dev-legacy` branch — see [Branch model](#branch-model).
-
-## Screens
-
-| Home (`src/features/home`) | Reader (`src/features/reader`) |
+| Tab | What it does |
 | --- | --- |
-| Navy `#1A2C55` screen, 250 dp mosque hero, white sheet with 25 dp top corners overlapping the hero by 50 dp, 3-column grid of cream `#FFFAF0` cards with a monogram and italic title. | Black full-screen page with pinch-zoom, pan and double-tap zoom (1×–5×), translucent top bar with the section title and a back control. |
+| Beranda | Continue the last reading, or pick any syair |
+| Jelajah | Search by title |
+| Tersimpan | Syair saved on this device |
+| Pengaturan | System, light or dark theme |
 
-## Tech stack
-
-- **React Native 0.88.1** with the New Architecture and Hermes, created with the React Native CLI.
-- **TypeScript** (strict) — typed catalog domain, typed navigation params, no `any` shortcuts.
-- **React Navigation 7** native stack (`@react-navigation/native`, `native-stack`, `react-native-screens`, `react-native-safe-area-context`).
-- **Zero extra native dependencies** beyond navigation: the zoomable reader is implemented with React Native core `Animated` + `PanResponder`.
-- **Jest + React Native Testing Library** for domain, component and navigation tests.
-- Android host project + iOS host project (iOS is configured but cannot be built on Linux).
-
-Architecture, module boundaries and the legacy-to-RN mapping are documented in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). AI-assisted design decisions are recorded in
-[docs/DECISIONS.md](docs/DECISIONS.md).
-
-## Branch model
-
-| Branch | Purpose | Head at migration start |
-| --- | --- | --- |
-| `master` | Stable upstream line. | `2df0dc4` |
-| `development` | Active development line, recreated from `master` for the rewrite. | `2df0dc4` |
-| `feat/migration` | This rewrite: React Native app. | created from `development` |
-| `dev-legacy` | The original Android/Java app, preserved exactly as it was (renamed from the old `development` branch). | `b165519` |
-
-The legacy sources are still readable from the repository:
-
-```bash
-git show dev-legacy:app/src/main/java/com/daniza/simtudduror/HomeFragment.java
-git worktree add ../simtudduror-legacy dev-legacy   # optional read-only checkout
-```
-
-## Project structure
-
-```
-.
-├── App.tsx                     # entry re-export of src/app/App
-├── index.js                    # AppRegistry bootstrap (component name: Simtudduror)
-├── src/
-│   ├── app/                    # providers + navigation container (app shell)
-│   ├── navigation/             # native stack + RootStackParamList contract
-│   ├── features/
-│   │   ├── home/               # catalog data, card component, home screen
-│   │   └── reader/             # zoom math, zoomable image, reader screen
-│   └── shared/
-│       ├── assets/images/      # migrated legacy photos + asset registry
-│       ├── theme/              # design tokens ported from colors.xml/drawables
-│       └── types/              # cross-feature domain types
-├── __tests__/                  # Jest + RTL suites
-├── android/                    # Android host (applicationId id.maulid.app)
-├── ios/                        # iOS host (bundle id id.maulid.app)
-└── docs/                       # architecture + decision records + QA evidence
-```
-
-Feature rule: a feature may import `src/shared` and `src/navigation/types`, but features never
-import each other. The reader receives everything it needs through route params.
-
-## Engineering workflow
-
-[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) defines the initialization conventions: native Android/iOS priorities, feature ownership, structured React files, prompt-to-plan naming, agent journals, branch/worktree isolation, scoped commits, verification and push/retention rules. [AGENTS.md](AGENTS.md) is the concise agent entry point. Future source prompts stay `*.prompt.txt`; their same-basename interpretations are `*.plan.md`.
-
-The sole API provider is `~/WebstormProjects/maulid.id`; its dated [contract inventory](docs/api/README.md) distinguishes research proposals from implemented wire contracts. This reader remains offline. All agentic changes are recorded in [.agents/journal](.agents/journal/README.md).
+The reader opens full screen with pinch, pan and double-tap zoom.
 
 ## Getting started
 
@@ -96,63 +33,46 @@ npm run ios
 
 | Script | Purpose |
 | --- | --- |
-| `npm start` | Start the Metro bundler. |
-| `npm run android` | Build and launch the Android app (requires a running emulator/device). |
-| `npm run ios` | Build and launch the iOS app (macOS only). |
-| `npm run android:build` | Build the Android debug APK without installing. |
-| `npm test` / `npm run test:ci` | Run Jest with full-source coverage and an 81% floor for every metric (CI mode in the latter). |
-| `npm run test:coverage` | Run serialized Jest with an explicit coverage report. |
-| `npm run test:rules` | Verify allowed/forbidden feature import fixtures. |
-| `npm run lint` | ESLint (`@react-native` config plus local feature-boundary enforcement). |
-| `npm run typecheck` | `tsc --noEmit`. |
-| `npm run format` / `npm run format:check` | Prettier write / verify (`src`, `__tests__`, JS/JSON configs). |
+| `npm start` | Metro |
+| `npm run android` / `npm run ios` | Build and launch |
+| `npm run android:build` | Android debug build without installing |
+| `npm run lint` / `npm run typecheck` | ESLint with layer boundaries / TypeScript |
+| `npm test` / `npm run test:ci` | Jest with an 81% coverage floor |
+| `npm run format` / `npm run format:check` | Prettier |
 
-## Authoring content
+## Adding a syair
 
-The six catalog entries keep the legacy placeholder labels so behavior is identical to the old app.
-When real syair content is ready, edit one file — `src/features/home/data/catalog.ts`:
+Put the page images in `assets/syair/` and add an entry to `src/features/syair/catalog.ts`:
 
 ```ts
-export const catalog: SyairEntry[] = [
-  {id: 'satu', initial: 'I', title: 'SATU', imageKey: 'masjid_sophia'},
-  // ...
-];
+{
+  id: 'habibal-qolbi',
+  title: 'Habibal Qolbi',
+  tint: 'butter',
+  pages: [require('../../../assets/syair/habibal-qolbi.jpg')],
+},
 ```
 
-- `title` / `initial` are rendered by `CatalogCard`.
-- `imageKey` points into the image registry in `src/shared/assets/images`; add a new photo there and
-  extend `SyairImageKey` in `src/shared/types/catalog.ts` to use it.
-- The reader is image-page based, matching the legacy PhotoView screen. Text-page rendering can be
-  added later as a new feature module without touching navigation or home.
+`tint` is `butter`, `blush` or `sky`. With several pages, the reader shows page controls and remembers the page.
+Do not change an `id` after release: saved syair refer to it.
 
-## Verification
+## Structure
 
-Full evidence: [docs/VERIFICATION.md](docs/VERIFICATION.md).
+`src/app -> src/features -> src/shared`. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+[docs/rule/](docs/rule/README.md), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [AGENTS.md](AGENTS.md).
 
-| Home | Reader |
-| --- | --- |
-| ![Home screen](docs/screenshots/01-home.png) | ![Reader screen](docs/screenshots/02-reader.png) |
+## Branch model
 
-Double-tap zoom (2.5×) and pan on the reader:
+| Branch | Purpose | Head at migration start |
+| --- | --- | --- |
+| `master` | Stable upstream line. | `2df0dc4` |
+| `development` | Active development line, recreated from `master` for the rewrite. | `2df0dc4` |
+| `feat/migration` | This rewrite: React Native app. | created from `development` |
+| `dev-legacy` | The original Android/Java app, preserved exactly as it was (renamed from the old `development` branch). | `b165519` |
 
-| Double-tap zoom | Pan |
-| --- | --- |
-| ![Reader zoomed](docs/screenshots/03-reader-doubletap.png) | ![Reader panned](docs/screenshots/04-reader-pan.png) |
+The legacy sources are still readable from the repository:
 
-## Migration fidelity
-
-| Legacy Android | React Native |
-| --- | --- |
-| `MainActivity` + `FragmentManager` back stack | React Navigation native stack (`src/navigation/AppNavigator.tsx`) |
-| `HomeFragment` + `ListAdapter` + `RecyclerView` grid | `HomeScreen` + `CatalogCard` + `FlatList numColumns={3}` |
-| `ReadFragment` + `PhotoView` | `ReaderScreen` + custom `ZoomableImage` (`Animated` + `PanResponder`) |
-| `colors.xml` / drawables | `src/shared/theme/tokens.ts` |
-| `drawable/*.jpg` | `src/shared/assets/images/*` via a typed registry |
-| `strings.xml` arrays | typed `catalog` data |
-| `getArguments().getInt("IMAGE")` + Bundle | serialisable `{entryId, title, imageKey}` route params |
-
-## iOS
-
-`ios/` is a complete React Native host project (bundle id `id.maulid.app`, display name
-`Simtudduror 2021 Terbaru`). Building it requires macOS with Xcode and CocoaPods; the migration was
-verified on Android because the development machine is Linux.
+```bash
+git show dev-legacy:app/src/main/java/com/daniza/simtudduror/HomeFragment.java
+git worktree add ../simtudduror-legacy dev-legacy   # optional read-only checkout
+```

@@ -1,5 +1,7 @@
 # Initialization verification
 
+> Historical record from before the 2026-12-23 rewrite (ADR-016).
+
 Evidence for the initialization conventions added on `feat/init-foundation`,
 baseline `06e697f`. Source prompt: [init.prompt.txt](plans/init.prompt.txt);
 analysis: [init.plan.md](plans/init.plan.md). This record does not replace the

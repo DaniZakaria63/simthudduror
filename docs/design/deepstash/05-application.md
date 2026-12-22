@@ -119,6 +119,9 @@ surface:
 
 ## 6. Conflicts to resolve before a redesign
 
+The 2026-12-23 rewrite chose near-white, serif with system sans, and a reader that follows the light or dark
+theme. It lists syair in rows instead of a grid, and includes Jelajah as title search.
+
 | # | Conflict | Recommendation |
 | --- | --- | --- |
 | 1 | Navy hero vs near-white canvas | Retire navy from Home; keep it only if the app needs a distinct "night" brand surface. Decide with the owner. |
@@ -148,7 +151,7 @@ A UI change is complete only when all of these are true:
 - [ ] Android back and iOS swipe-back behave; reader hides the tab bar (if tabs exist).
 - [ ] `npm run typecheck`, `npm run lint`, `npm test -- --runInBand` pass; native checks reported
       honestly (iOS unverified on Linux).
-- [ ] Before/after screenshots captured for the PR; journal entry written.
+- [ ] Before/after screenshots captured for the PR.
 
 ## 8. Review gate
 

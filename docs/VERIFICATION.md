@@ -1,5 +1,8 @@
 # Verification record
 
+> Historical record of the first migration. The app was rewritten on 2026-12-23 (ADR-016), so the screens
+> and files described here no longer exist.
+
 Evidence for the `feat/migration` rewrite. Commands are reproducible from
 `/home/dani/StudioProjects/simthudduror/.agents/worktrees/feat-migration` unless noted.
 
