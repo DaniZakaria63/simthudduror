@@ -54,7 +54,7 @@ The snapshot records observation window, Git HEAD and SHA-256/bytes for every in
 2. Inspect current route registrations, handlers, request/response types, serialization tags, validation, authentication middleware, error handling, tests, and any OpenAPI/API documentation. Read referenced contract definitions; search results alone are not complete extraction.
 3. For **every** endpoint, record method, path, base/version information, auth and permissions, params/headers/query/body fields with required/optional/null rules, constraints and enums, success/error status codes and schemas, pagination, and relevant limits when defined. Attach exact provider file/symbol references. Distinguish implemented behavior, published contracts and proposed plans. Mark genuinely undefined information unknown; do not invent it.
 4. Replace the inventory with the new dated snapshot, Git revision, per-file fingerprints and extracted endpoint contracts; add endpoint-specific Markdown documentation if endpoints exist. If source documentation and handlers disagree, record and resolve the discrepancy before consuming the API.
-5. Verify the snapshot against the same provider state, document results in `.agents/journal`, and make a small scoped commit. Introduce feature-owned mobile services only for an authorized integration, after the provider contract exists.
+5. Verify the snapshot against the same provider state, and update this file. Introduce feature-owned mobile services only for an authorized integration, after the provider contract exists.
 
 To check whether this snapshot has drifted, run from this repository root (requires Python 3 and the local provider checkout):
 
