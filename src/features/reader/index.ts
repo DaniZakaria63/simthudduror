@@ -1,1 +1,1 @@
-export { ReaderScreen } from './screens/ReaderScreen';
+export { ReaderScreen, type ReaderScreenProps } from './screens/ReaderScreen';

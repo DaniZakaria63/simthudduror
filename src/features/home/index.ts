@@ -1,1 +1,1 @@
-export { HomeScreen } from './screens/HomeScreen';
+export { HomeScreen, type HomeScreenProps } from './screens/HomeScreen';
